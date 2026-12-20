@@ -28,7 +28,7 @@ RUN dotnet publish "./OnkelMato.BlogEngine.Web.csproj" -c $BUILD_CONFIGURATION -
 # This stage is used in production or when running from VS in regular mode (Default when not using the Debug configuration)
 FROM base AS final
 USER 0
-RUN apt update && apt install vim curl
+RUN apt update && apt install -y vim curl
 RUN mkdir /data
 RUN mkdir /data/keys
 RUN chown -R $APP_UID:$APP_UID /data
