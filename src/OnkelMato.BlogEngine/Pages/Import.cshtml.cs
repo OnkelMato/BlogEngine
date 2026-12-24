@@ -189,7 +189,7 @@ public class ImportModel(
         {
             try
             {
-                var cert = new X509Certificate2(certificateFile);
+                var cert = X509CertificateLoader.LoadCertificateFromFile(certificateFile);
                 IJsonSerializer serializer = new JsonNetSerializer();
                 IDateTimeProvider provider = new UtcDateTimeProvider();
                 IJwtValidator validator = new JwtValidator(serializer, provider);
@@ -257,7 +257,7 @@ public class ImportModel(
         var result = false;
         foreach (var certificate in imexConfiguration.CurrentValue.JwtPublicCertificates)
         {
-            var cert = new X509Certificate2(certificate);
+            var cert = X509CertificateLoader.LoadCertificateFromFile(certificate);
             if (Verify(JsonDocument!, Signature!, cert))
                 result = true;
         }

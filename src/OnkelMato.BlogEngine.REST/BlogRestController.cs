@@ -361,7 +361,7 @@ public sealed class BlogRestController : ControllerBase
         {
             try
             {
-                using var certificate = new X509Certificate2(certificatePath);
+                using var certificate = X509CertificateLoader.LoadCertificateFromFile(certificatePath);
                 using var publicKey = certificate.GetRSAPublicKey();
                 if (publicKey == null) continue;
                 if (publicKey.VerifyData(

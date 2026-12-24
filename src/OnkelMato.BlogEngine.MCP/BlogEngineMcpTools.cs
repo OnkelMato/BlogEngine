@@ -377,7 +377,7 @@ public sealed class BlogEngineMcpTools
         {
             try
             {
-                using var certificate = new X509Certificate2(certificatePath);
+                using var certificate = X509CertificateLoader.LoadCertificateFromFile(certificatePath);
                 using var publicKey = certificate.GetRSAPublicKey();
                 if (publicKey?.VerifyData(Encoding.UTF8.GetBytes(document), Convert.FromBase64String(signature),
                         HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1) == true)
