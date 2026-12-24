@@ -18,6 +18,7 @@ public static class RegistrationExtensions
     public static WebApplicationBuilder AddBlogEngine(this WebApplicationBuilder builder)
     {
         builder.Services.AddRazorPages().AddApplicationPart(typeof(RegistrationExtensions).Assembly);
+        builder.Services.AddControllers().AddApplicationPart(typeof(RegistrationExtensions).Assembly);
 
         // Add services to the container.
         var connectionString = builder.Configuration.GetConnectionString("DefaultConnection") ??
