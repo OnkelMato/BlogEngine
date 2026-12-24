@@ -161,6 +161,7 @@ public class BlogEngineEditRepository
             return RepositoryResult<Post>.Failure($"Cannot save post with id {post.UniqueId}: {e.Message}");
         }
 
+        post.UpdatedAt = dbPost.UpdatedAt;
         return RepositoryResult<Post>.Success(post);
     }
 
@@ -196,6 +197,9 @@ public class BlogEngineEditRepository
             return RepositoryResult<Post>.Failure($"Cannot save post with id {post.UniqueId}: {e.Message}");
         }
 
+        post.UniqueId = dbPost.Entity.UniqueId;
+        post.CreatedAt = dbPost.Entity.CreatedAt;
+        post.UpdatedAt = dbPost.Entity.UpdatedAt;
         return RepositoryResult<Post>.Success(post);
     }
 }

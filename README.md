@@ -12,7 +12,7 @@ Each layer can be used independently as a foundation to build a custom blog webs
 
 ## Authentication & Authorization
 
-Traditional authentication and authorization mechanisms have been replaced with a signed import system. This approach ensures that only content signed with trusted certificates can be imported and published to the blog, providing security through cryptographic verification rather than conventional user authentication.
+The application does not provide built-in user login. `Blog:AllowAdministration` controls access to the admin pages and REST API write routes, so enable it only in a trusted environment. With administration disabled, imports can be restricted to signed content using `ImportExport:ValidateCertificates` and trusted public certificates.
 
 ## Import & Export
 
@@ -36,6 +36,100 @@ sequenceDiagram
         Prod->>Prod: Reject
     end
 ```
+
+## REST API
+
+The REST API is disabled by default. Enable it with `Blog:EnableRestEndpoints` (or the `Blog__EnableRestEndpoints` environment variable):
+
+```json
+{
+  "Blog": {
+    "EnableRestEndpoints": true
+  }
+}
+```
+
+Every route is scoped to an explicit blog ID: `/api/blogs/{blogId}`. This lets one application serve multiple blogs without relying on the currently selected blog. Unknown blog IDs return `404`.
+
+Public reads are available when the REST API is enabled. Post listing supports one-based paging and an optional tag, for example `GET /api/blogs/{blogId}/posts?page=1&pageSize=12&tag=travel`. `pageSize` is limited to 100. Public post reads include posts in the `Blog`, `BlogAndMenu`, or `BlogAndFooter` show states; drafts return `404`. Image content is public only when the image is published.
+
+| Method | Route | Description |
+| --- | --- | --- |
+| `GET` | `/api/blogs/{blogId}` | Blog metadata |
+| `GET` | `/api/blogs/{blogId}/posts` | Paged public posts; optional `tag` query parameter |
+| `GET` | `/api/blogs/{blogId}/posts/{postId}` | One public post |
+| `GET` | `/api/blogs/{blogId}/posts/menu` | Posts assigned to the menu |
+| `GET` | `/api/blogs/{blogId}/posts/footer` | Posts assigned to the footer |
+| `GET` | `/api/blogs/{blogId}/tags` | Tags used by public posts |
+| `GET` | `/api/blogs/{blogId}/images/{imageId}` | Published image content |
+
+Editing and admin routes also require `Blog:AllowAdministration=true` (or `Blog__AllowAdministration=true`). There is no separate API authentication; enabling administration permits callers of the REST API to make changes. Keep it enabled only in environments where that access is intended. When administration is disabled, these routes return `403`.
+
+| Method | Route | Description |
+| --- | --- | --- |
+| `PUT` | `/api/blogs/{blogId}` | Update blog title, description, and CSS |
+| `GET` | `/api/blogs/{blogId}/admin/posts` | List all posts, including drafts |
+| `GET` | `/api/blogs/{blogId}/admin/posts/{postId}` | Get any post, including drafts |
+| `POST` | `/api/blogs/{blogId}/posts` | Create a post |
+| `PUT` | `/api/blogs/{blogId}/posts/{postId}` | Update a post |
+| `DELETE` | `/api/blogs/{blogId}/posts/{postId}` | Delete a post |
+| `GET` | `/api/blogs/{blogId}/admin/images` | List image metadata |
+| `GET` | `/api/blogs/{blogId}/admin/images/{imageId}` | Get image metadata |
+| `GET` | `/api/blogs/{blogId}/admin/images/{imageId}/content` | Get image content, including unpublished images |
+| `POST` | `/api/blogs/{blogId}/images` | Upload an image as `multipart/form-data` |
+| `PUT` | `/api/blogs/{blogId}/images/{imageId}` | Update image metadata and publication state |
+| `DELETE` | `/api/blogs/{blogId}/images/{imageId}` | Delete an image |
+| `GET` | `/api/blogs/{blogId}/admin/export` | Export the blog as JSON |
+| `POST` | `/api/blogs/{blogId}/admin/import` | Import a JSON export |
+
+Post create and update requests use JSON. For example:
+
+```json
+{
+  "title": "A post title",
+  "mdPreview": "A short Markdown preview",
+  "mdContent": "Full Markdown content",
+  "showState": 1,
+  "publishedAt": "2026-12-24T10:00:00Z",
+  "order": 1000,
+  "headerImageId": null,
+  "postTags": ["travel", "notes"]
+}
+```
+
+`showState` uses the `ShowState` numeric values: `0` None, `1` Blog, `2` Menu, `3` BlogAndMenu, `6` LinkAndMenu, `8` Footer, `9` BlogAndFooter, and `12` LinkAndFooter. A `headerImageId`, when supplied, must belong to the same blog. Post and image JSON responses contain metadata and image IDs, not image bytes.
+
+Image uploads use form fields `File` (the file), `Name`, optional `ContentType`, optional `AltText`, and `IsPublished`. Image metadata updates use JSON, for example `{"name":"cover.jpg","altText":"Mountain view","isPublished":true}`.
+
+Import accepts a JSON body containing the exported document as a string and, when certificate validation is enabled, its base64 RSA signature:
+
+```json
+{
+  "document": "{\"Title\":\"Example\",\"Posts\":[],\"PostImages\":[],\"IsFullExport\":true}",
+  "signature": "base64-signature"
+}
+```
+
+The signature is checked against `ImportExport:JwtPublicCertificates`, using SHA-256 with RSA PKCS#1 v1.5 over the exact UTF-8 document string. Import and export also respect `EnableJsonStringImport` and `EnableJsonExport`; certificate validation follows `ValidateCertificates`.
+
+## MCP Server
+
+The MCP server is disabled by default. Enable it with `Blog:EnableMcpServer` (or `Blog__EnableMcpServer`) and restart the application:
+
+```json
+{
+  "Blog": {
+    "EnableMcpServer": true
+  }
+}
+```
+
+MCP clients connect to the Streamable HTTP endpoint at `/mcp` (for example, `http://localhost:8080/mcp`). Each tool call requires a `blogId` argument so operations remain scoped to a specific blog. The server provides these tools:
+
+- Reads: `get_blog`, `list_posts`, `get_post`, `list_tags`, `list_images`, and `get_image`.
+- Administration: `list_admin_posts`, `update_blog`, `create_post`, `update_post`, `delete_post`, `upload_image`, `update_image`, `delete_image`, `export_blog`, and `import_blog`.
+
+Administration tools require `Blog:AllowAdministration=true`. The application has no separate MCP authentication, so any client that can reach the endpoint can invoke these tools when administration is enabled. Calls are scoped to the supplied blog ID. `list_posts` and `list_tags` return published content; `get_post` and `get_image` can also return drafts or unpublished images when administration is enabled. Import and export honor the corresponding `ImportExport` settings and signature validation.
 
 ## Docker Support
 

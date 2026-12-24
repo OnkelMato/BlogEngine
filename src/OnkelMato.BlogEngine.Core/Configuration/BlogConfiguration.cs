@@ -11,4 +11,6 @@ public class BlogConfiguration
     public int PostsPerPage { get; set; } = 12;
 
     public bool EnableRssFeed { get; set; } = true;
+    public bool EnableRestEndpoints { get; set; } = false;
+    public bool EnableMcpServer { get; set; } = false;
 }
