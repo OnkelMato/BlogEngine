@@ -6,13 +6,13 @@ This is a lightweight and flexible blogging engine built with ASP.NET Core using
 
 ## Layers
 
-The project is organized into three distinct layers, each with specific responsibilities and concerns. The **Core** layer serves as the foundation of the application, housing all essential business logic, database contexts, and cross-functional services that can be reused throughout the system. This layer contains Entity Framework Core implementations, repositories, and domain models that provide database abstraction and data access functionality. The **BlogEngine** layer builds upon the Core, providing the administrative interface with pages and components necessary for content management and configuration. Finally, the **Web** layer represents the public-facing application, delivering a complete and ready-to-use blog experience with an index page for listing posts, detail pages for individual articles, and responsive header and footer components. This layered architecture promotes separation of concerns, making the codebase maintainable, testable, and extensible for future enhancements.
+The solution is organized into separate projects. **Core** contains the domain models, database contexts, repositories, and shared services. **BlogEngine** provides Razor Pages and components for administration. **REST** contains the REST API controllers, and **MCP** contains the MCP tools, resources, and Streamable HTTP registration. **Web** is the host application that composes Core, BlogEngine, REST, and MCP into the public-facing site. REST and MCP are enabled independently through blog configuration.
 
 Each layer can be used independently as a foundation to build a custom blog website on top, allowing developers to choose the appropriate starting point based on their specific requirements and desired level of customization.
 
 ## Authentication & Authorization
 
-The application does not provide built-in user login. `Blog:AllowAdministration` controls access to the admin pages and REST API write routes, so enable it only in a trusted environment. With administration disabled, imports can be restricted to signed content using `ImportExport:ValidateCertificates` and trusted public certificates.
+The application does not provide built-in user login. `Blog:AllowAdministration` controls access to the admin pages and REST and MCP write operations, so enable it only in a trusted environment. With administration disabled, imports can be restricted to signed content using `ImportExport:ValidateCertificates` and trusted public certificates.
 
 ## Import & Export
 
@@ -124,7 +124,7 @@ The MCP server is disabled by default. Enable it with `Blog:EnableMcpServer` (or
 }
 ```
 
-MCP clients connect to the Streamable HTTP endpoint at `/mcp` (for example, `http://localhost:8080/mcp`). Each tool call requires a `blogId` argument so operations remain scoped to a specific blog. The server provides these tools:
+MCP clients connect to the Streamable HTTP endpoint at `/mcp` (for example, `http://localhost:8080/mcp`). Each tool call requires a `blogId` argument so operations remain scoped to a specific blog. The server provides a static `blogengine://help` resource and blog-scoped resource templates for blog metadata, posts, and images. These populate `resources/list` and `resources/templates/list`. It also provides these tools:
 
 - Reads: `get_blog`, `list_posts`, `get_post`, `list_tags`, `list_images`, and `get_image`.
 - Administration: `list_admin_posts`, `update_blog`, `create_post`, `update_post`, `delete_post`, `upload_image`, `update_image`, `delete_image`, `export_blog`, and `import_blog`.

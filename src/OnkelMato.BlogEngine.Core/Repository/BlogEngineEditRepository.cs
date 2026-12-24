@@ -74,6 +74,19 @@ public class BlogEngineEditRepository
         await _context.SaveChangesAsync();
     }
 
+    public async Task<RepositoryResult<PostImage>> DeleteImage(PostImage postImage)
+    {
+        try
+        {
+            await Delete(postImage);
+            return RepositoryResult<PostImage>.Success(postImage);
+        }
+        catch (DbUpdateException)
+        {
+            return RepositoryResult<PostImage>.Failure("Image is still referenced by a post.");
+        }
+    }
+
     public async Task<RepositoryResult<PostImage>> UpdateImage(PostImage postImage)
     {
         var entity = await _context.PostImages.SingleOrDefaultAsync(x => x.UniqueId == postImage.UniqueId && x.Blog == _lazyBlog.Value);

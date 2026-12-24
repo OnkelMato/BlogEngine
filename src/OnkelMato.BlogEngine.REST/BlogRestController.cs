@@ -4,31 +4,28 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using OnkelMato.BlogEngine.Core.Configuration;
-using OnkelMato.BlogEngine.Core.Database;
 using OnkelMato.BlogEngine.Core.Model;
 using OnkelMato.BlogEngine.Core.Repository;
 using OnkelMato.BlogEngine.Core.Repository.Model;
-using OnkelMato.BlogEngine.Core.Service;
 
-namespace OnkelMato.BlogEngine.Api;
+namespace OnkelMato.BlogEngine.REST;
 
 [ApiController]
 [Route("api/blogs/{blogId:guid}")]
 public sealed class BlogRestController : ControllerBase
 {
-    private readonly BlogEngineContext _context;
+    private readonly IBlogEngineRepositoryFactory _repositories;
     private readonly IOptionsMonitor<BlogConfiguration> _blogConfiguration;
     private readonly IOptionsMonitor<ImportExportConfiguration> _importExportConfiguration;
 
     public BlogRestController(
-        BlogEngineContext context,
+        IBlogEngineRepositoryFactory repositories,
         IOptionsMonitor<BlogConfiguration> blogConfiguration,
         IOptionsMonitor<ImportExportConfiguration> importExportConfiguration)
     {
-        _context = context;
+        _repositories = repositories;
         _blogConfiguration = blogConfiguration;
         _importExportConfiguration = importExportConfiguration;
     }
@@ -271,15 +268,8 @@ public sealed class BlogRestController : ControllerBase
         if (guard != null) return guard;
         var image = await ReadRepository(blogId).PostImageAsync(imageId);
         if (image == null) return NotFound();
-        try
-        {
-            await EditRepository(blogId).Delete(image);
-            return NoContent();
-        }
-        catch (DbUpdateException)
-        {
-            return Conflict("Image is still referenced by a post.");
-        }
+        var result = await EditRepository(blogId).DeleteImage(image);
+        return result.IsFailure ? Conflict(result.ErrorMessage) : NoContent();
     }
 
     [HttpGet("admin/export")]
@@ -321,7 +311,7 @@ public sealed class BlogRestController : ControllerBase
     private IActionResult? GuardPublic(Guid blogId)
     {
         if (!_blogConfiguration.CurrentValue.EnableRestEndpoints || blogId == Guid.Empty ||
-            !_context.Blogs.Any(x => x.UniqueId == blogId))
+            _repositories.Read(blogId).Blog() == null)
             return NotFound();
         return null;
     }
@@ -335,9 +325,9 @@ public sealed class BlogRestController : ControllerBase
             : StatusCode(StatusCodes.Status403Forbidden);
     }
 
-    private BlogEngineReadRepository ReadRepository(Guid blogId) => new(_context, new StaticBlogIdProvider(blogId));
-    private BlogEngineEditRepository EditRepository(Guid blogId) => new(_context, new StaticBlogIdProvider(blogId));
-    private BlogEngineImportExportRepository ImportRepository(Guid blogId) => new(_context, new StaticBlogIdProvider(blogId));
+    private BlogEngineReadRepository ReadRepository(Guid blogId) => _repositories.Read(blogId);
+    private BlogEngineEditRepository EditRepository(Guid blogId) => _repositories.Edit(blogId);
+    private BlogEngineImportExportRepository ImportRepository(Guid blogId) => _repositories.ImportExport(blogId);
 
     private async Task<PostImage?> ResolveHeaderImage(Guid blogId, Guid? imageId) =>
         imageId.HasValue ? await ReadRepository(blogId).PostImageAsync(imageId.Value) : null;
