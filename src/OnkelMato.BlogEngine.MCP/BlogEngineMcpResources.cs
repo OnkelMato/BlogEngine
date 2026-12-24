@@ -27,6 +27,20 @@ public sealed class BlogEngineMcpResources
         Draft posts and unpublished images are available only when Blog:AllowAdministration is enabled.
         """;
 
+    [McpServerResource(UriTemplate = "blogengine://blogs", Name = "Blogs", MimeType = "application/json")]
+    [Description("Returns IDs and public metadata for all blogs as JSON.")]
+    public static TextResourceContents GetBlogs(
+        BlogEngineMgmtRepository repository,
+        IOptionsMonitor<BlogConfiguration> blogOptions)
+    {
+        if (!blogOptions.CurrentValue.EnableMcpServer)
+            throw new McpException("The MCP server is disabled.");
+
+        var blogs = repository.GetAllBlogs()
+            .Select(blog => new BlogSummary(blog.UniqueId, blog.Title, blog.Description, blog.CreatedAt, blog.UpdatedAt));
+        return Text("blogengine://blogs", JsonSerializer.Serialize(blogs, JsonOptions));
+    }
+
     [McpServerResource(UriTemplate = "blogengine://blogs/{blogId}", Name = "Blog", MimeType = "application/json")]
     [Description("Returns public metadata for the blog identified by blogId as JSON.")]
     public static TextResourceContents GetBlog(

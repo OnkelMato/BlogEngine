@@ -21,6 +21,19 @@ namespace OnkelMato.BlogEngine.MCP;
 [McpServerToolType]
 public sealed class BlogEngineMcpTools
 {
+    [McpServerTool(Name = "list_blogs"), Description("Lists blog IDs and public metadata for all blogs.")]
+    public static IReadOnlyList<BlogSummary> ListBlogs(
+        BlogEngineMgmtRepository repository,
+        IOptionsMonitor<BlogConfiguration> blogOptions)
+    {
+        if (!blogOptions.CurrentValue.EnableMcpServer)
+            throw new McpException("The MCP server is disabled.");
+
+        return repository.GetAllBlogs()
+            .Select(blog => new BlogSummary(blog.UniqueId, blog.Title, blog.Description, blog.CreatedAt, blog.UpdatedAt))
+            .ToArray();
+    }
+
     [McpServerTool(Name = "get_blog"), Description("Returns metadata for a blog. Always supply its blog ID.")]
     public static BlogSummary GetBlog(
         [Description("The required unique ID of the blog.")] Guid blogId,
