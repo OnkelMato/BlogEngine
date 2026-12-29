@@ -20,6 +20,10 @@ public sealed class BlogListController : ControllerBase
         _blogConfiguration = blogConfiguration;
     }
 
+    /// <summary>Lists blog IDs and public metadata for all blogs.</summary>
+    /// <remarks>Returns 404 when REST endpoints are disabled.</remarks>
+    /// <response code="200">Returns blog IDs, titles, descriptions, and timestamps.</response>
+    /// <response code="404">REST endpoints are disabled.</response>
     [HttpGet]
     public IActionResult GetBlogs()
     {
@@ -37,5 +41,6 @@ public sealed class BlogListController : ControllerBase
         return Ok(blogs);
     }
 
+    /// <summary>Public metadata for a blog.</summary>
     public sealed record BlogSummary(Guid UniqueId, string Title, string? Description, DateTime CreatedAt, DateTime UpdatedAt);
 }

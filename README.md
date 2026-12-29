@@ -23,6 +23,8 @@ dotnet run --project src/OnkelMato.BlogEngine.Web
 
 The Web project uses SQLite by default and creates its database through migrations. The Development settings enable administration and import/export features; use this only on a trusted local machine.
 
+When `Blog:EnableRestEndpoints` is enabled, the REST API's interactive Swagger UI is available at `/swagger`, with the OpenAPI document at `/swagger/v1/swagger.json`.
+
 ## Configuration and access
 
 REST and MCP are disabled by default. Enable them independently with `Blog:EnableRestEndpoints` and `Blog:EnableMcpServer`. `Blog:AllowAdministration` enables editing through admin pages and write operations through REST/MCP. There is no built-in user authentication. Import/export pages are controlled separately by `ImportExport` settings, so protect any enabled instance at a trusted network boundary.

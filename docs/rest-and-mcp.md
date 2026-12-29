@@ -20,6 +20,10 @@ Set `Blog:EnableRestEndpoints` to enable REST and `Blog:EnableMcpServer` to enab
 
 The app has no user login or API authentication. Public reads need only the corresponding interface enabled. All REST writes and admin routes, and all MCP editing/import/export tools, also require `Blog:AllowAdministration=true`. Anyone who can reach the app can use those operations when that setting is enabled. Keep administration disabled on public instances or enforce access at a trusted network boundary.
 
+### Swagger and OpenAPI
+
+When `Blog:EnableRestEndpoints=true`, the REST API documentation is available at `/swagger` and the OpenAPI JSON document is available at `/swagger/v1/swagger.json`, in any environment. Both endpoints are disabled when REST is disabled. The documentation describes the routes, request and response models, visibility rules, administration requirements, paging constraints, and import/export settings.
+
 ## REST
 
 REST requests use `/api/blogs`. The collection request has no blog ID; every blog-specific post, image, and blog operation includes the ID in its route. Unknown IDs and disabled REST routes return `404`. Administration routes return `403` when REST is enabled but `AllowAdministration` is false.

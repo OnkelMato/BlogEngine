@@ -42,6 +42,7 @@ public class Program
 
         // add all blog engine infrastructure services
         builder.AddBlogEngine();
+        var enableRestEndpoints = builder.Configuration.GetValue<bool>("Blog:EnableRestEndpoints");
         builder.Services.AddBlogEngineRest();
         builder.Services.AddScoped<ILinkFactory, BlogEngineLinkFactory>();
         var enableMcpServer = builder.Configuration.GetValue<bool>("Blog:EnableMcpServer");
@@ -75,6 +76,12 @@ public class Program
         app.EnsureDatabase();
         app.UseStaticFiles();
         app.UseRouting();
+        if (enableRestEndpoints)
+        {
+            app.UseSwagger();
+            app.UseSwaggerUI(options =>
+                options.SwaggerEndpoint("/swagger/v1/swagger.json", "Blog Engine REST API v1"));
+        }
         app.MapRazorPages();
         app.MapBlogEngineRest();
         if (enableMcpServer)
