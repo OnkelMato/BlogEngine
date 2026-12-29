@@ -1,3 +1,4 @@
-src/Softwarekueche.Signing/certificate.key
-certs/demo.key:private-key
-src/OnkelMato.BlogEngine.Web/demo.key
+c4cab2719ff2477fb698a2a3bb4fc177a42adfa1:src/Softwarekueche.Signing/certificate.key:private-key:1
+c4cab2719ff2477fb698a2a3bb4fc177a42adfa1:certs/demo.key:private-key:1
+b4a96be2af540bd0417825d82b54499514d0a768:src/OnkelMato.BlogEngine.Web/demo.key:private-key:1
+25bc3c7442d397ba249ca762e638b0b0051d7a38:src/OnkelMato.BlogEngine.Web/appsettings.Development.json:generic-api-key:62
