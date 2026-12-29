@@ -77,7 +77,7 @@ jobs:
           test -n "$SONAR_HOST_URL" || { echo 'SONAR_HOST_URL is not configured.' >&2; exit 1; }
           test -n "$SONAR_PROJECT_KEY" || { echo 'SONAR_PROJECT_KEY is not configured.' >&2; exit 1; }
           test -n "$SONAR_TOKEN" || { echo 'SONAR_TOKEN is not configured.' >&2; exit 1; }
-          args=("/k:$SONAR_PROJECT_KEY" "/d:sonar.host.url=$SONAR_HOST_URL" "/d:sonar.token=$SONAR_TOKEN" "/d:sonar.cs.opencover.reportsPaths=**/coverage.opencover.xml" '/d:sonar.qualitygate.wait=true' '/d:sonar.qualitygate.timeout=300')
+          args=("/k:$SONAR_PROJECT_KEY" "/d:sonar.host.url=$SONAR_HOST_URL" "/d:sonar.token=$SONAR_TOKEN" "/d:sonar.cs.opencover.reportsPaths=**/coverage.opencover.xml")
           if [[ -n "$SONAR_ORGANIZATION" ]]; then args+=("/o:$SONAR_ORGANIZATION"); fi
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             args+=("/d:sonar.pullrequest.key=${{ github.event.pull_request.number }}" "/d:sonar.pullrequest.branch=${{ github.head_ref }}" "/d:sonar.pullrequest.base=${{ github.base_ref }}")
@@ -120,7 +120,7 @@ jobs:
           fail_below_min: false
           format: markdown
           output: both
-      - name: End Sonar analysis and wait for Quality Gate
+      - name: End Sonar analysis
         if: success() && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

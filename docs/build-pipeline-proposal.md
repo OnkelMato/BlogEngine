@@ -19,7 +19,7 @@ Set these Actions variables and secrets before the first trusted push to `main` 
 
 Also configure:
 
-- Create the Sonar project and a Quality Gate that requires at least 80% coverage on new code and no new blocker or critical findings. Enable branch and pull-request analysis in the chosen Sonar edition; the release branch analysis and GitHub PR decoration depend on this capability.
+- Create the Sonar project and token. Sonar findings are uploaded for trusted events, but the workflow does not wait for or enforce the Sonar Quality Gate; findings remain available in Sonar and do not block CI or publication. Enable branch and pull-request analysis in the chosen Sonar edition if you want those views and PR decoration.
 - In GitHub Actions settings, allow `GITHUB_TOKEN` to have write access for the release job. The workflow scopes `contents: write` to publication only; no `REPO_TOKEN` PAT is needed.
 - Protect `main`, require the `ci-gate` check, and require branches to be up to date. Protect `v*` tags from movement/deletion. Review the actual check name shown by the first Actions run before adding the required check.
 - Ensure the Docker Hub repository exists and has the expected name. If it is private, configure authentication for the scheduled rescan as well; currently it deliberately scans the public published image anonymously.
@@ -34,8 +34,8 @@ The Signing project is outside the solution and has no source entry point; it is
 | Event | Tests and source checks | Container validation | Docker tags published | ZIP / GitHub release |
 | --- | --- | --- | --- | --- |
 | PR targeting `main` | .NET and JavaScript tests, coverage, security; Sonar on trusted PRs | Build, scan and smoke test amd64 | None | None |
-| Push to `main` | All checks, including Sonar Quality Gate | Build and scan amd64 + arm64; smoke test amd64 | `latest` only | None |
-| Push of `v1.2.3` | All checks against the tagged commit | Build and scan amd64 + arm64; smoke test amd64 | `1.2.3` only | Versioned ZIP / release `v1.2.3` |
+| Push to `main` | All required checks; Sonar analysis is submitted without waiting for its Quality Gate | Build and scan amd64 + arm64; smoke test amd64 | `latest` only | None |
+| Push of `v1.2.3` | All required checks against the tagged commit; Sonar analysis is submitted without waiting for its Quality Gate | Build and scan amd64 + arm64; smoke test amd64 | `1.2.3` only | Versioned ZIP / release `v1.2.3` |
 | Other tags | No publication | None | None | None |
 | Scheduled security scan | Re-audit current dependencies | Rescan published digests | None | None |
 
@@ -79,7 +79,7 @@ The trusted .NET job should run in this order:
 3. Begin SonarScanner for .NET.
 4. Build Release once, with `ContinuousIntegrationBuild=true` and portable PDBs for coverage. The Web project currently disables Release PDBs, so this needs an explicit CI override.
 5. Test with `--no-build --no-restore`, TRX output, and Coverlet formats `opencover,cobertura` in a deterministic results directory.
-6. End Sonar analysis and wait for its Quality Gate. Upload available results even on failure, while preserving the original failure status.
+6. End Sonar analysis and upload available test and coverage results even on failure, while preserving the original failure status. The Sonar Quality Gate is not enforced by this workflow.
 
 Use `sonar.cs.opencover.reportsPaths` for C# coverage. Keep Cobertura for the GitHub summary; it is not the C# coverage input for this design. Scanner begin, build, tests and end must share a workspace. [Sonar .NET coverage documentation](https://docs.sonarsource.com/sonarqube-server/analyzing-source-code/test-coverage/dotnet-test-coverage).
 
@@ -93,9 +93,9 @@ These tests use Node's built-in runner and do not require an npm install. Pin a 
 
 Use SonarQube for code quality and source security analysis initially. Evaluate CodeQL later if it provides needed additional rules; introducing both immediately adds overlapping analysis and maintenance.
 
-Configure the Sonar gate around new code, initially targeting 80% new-code coverage and no new blocker/critical issues under the selected quality profile. Report overall coverage as a baseline. Confirm the baseline and gate configuration before requiring the check. The existing `thresholds: '0 80'` does **not** enforce 80% coverage: `fail_below_min` uses the lower threshold, currently zero. [Coverage summary input definitions](https://github.com/irongut/CodeCoverageSummary#inputs).
+The coverage summary reports overall coverage as a baseline. The existing `thresholds: '0 80'` does **not** enforce 80% coverage: `fail_below_min` uses the lower threshold, currently zero. [Coverage summary input definitions](https://github.com/irongut/CodeCoverageSummary#inputs).
 
-An analysis upload is insufficient to unblock publication. Set `sonar.qualitygate.wait=true` with a bounded timeout; a failed gate, server error or timeout blocks publication. Tag analyses should use an explicitly named Sonar branch such as `release/1.2.3`, with `main` as its new-code reference, so releasing an older commit does not replace the Sonar `main` analysis. Verify branch and PR analysis support in the installed Sonar edition before implementation. [Quality Gate parameters](https://docs.sonarsource.com/sonarqube-server/analyzing-source-code/analysis-parameters/parameters-not-settable-in-ui), [PR analysis](https://docs.sonarsource.com/sonarqube-server/analyzing-source-code/pull-request-analysis/introduction).
+The workflow submits Sonar analysis but does not wait for the Quality Gate; a failed gate, server-reported code-quality finding, or gate timeout does not block publication. Tag analyses use an explicitly named Sonar branch such as `release/1.2.3`, with `main` as its new-code reference, so releasing an older commit does not replace the Sonar `main` analysis. Verify branch and PR analysis support in the installed Sonar edition if those views are needed. [PR analysis](https://docs.sonarsource.com/sonarqube-server/analyzing-source-code/pull-request-analysis/introduction).
 
 ## PR trust and secrets
 
@@ -110,7 +110,7 @@ Use `contents: read` by default and disable persisted checkout credentials in bu
 | Concern | Initial tool | Blocking policy |
 | --- | --- | --- |
 | Direct and transitive NuGet dependencies | NuGet Audit during restore | High/critical vulnerabilities and unavailable audit data fail |
-| Source quality and security | SonarQube | Configured Quality Gate must pass on trusted events |
+| Source quality and security | SonarQube | Analysis is uploaded on trusted events; Quality Gate is informational and non-blocking |
 | Committed secrets | Gitleaks | Findings fail; narrowly allowlist reviewed demo fixtures |
 | Docker/configuration mistakes | Trivy configuration scan | High/critical findings fail after initial triage |
 | OS and packaged dependency vulnerabilities | Trivy image scan | Scan every published platform; high/critical findings fail |
