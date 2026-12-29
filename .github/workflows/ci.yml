@@ -78,7 +78,7 @@ jobs:
           test -n "$SONAR_PROJECT_KEY" || { echo 'SONAR_PROJECT_KEY is not configured.' >&2; exit 1; }
           test -n "$SONAR_TOKEN" || { echo 'SONAR_TOKEN is not configured.' >&2; exit 1; }
           args=("/k:$SONAR_PROJECT_KEY" "/d:sonar.host.url=$SONAR_HOST_URL" "/d:sonar.token=$SONAR_TOKEN" "/d:sonar.cs.opencover.reportsPaths=**/coverage.opencover.xml" '/d:sonar.qualitygate.wait=true' '/d:sonar.qualitygate.timeout=300')
-          if [[ -n "$SONAR_ORGANIZATION" ]]; then args+=("/d:sonar.organization=$SONAR_ORGANIZATION"); fi
+          if [[ -n "$SONAR_ORGANIZATION" ]]; then args+=("/o:$SONAR_ORGANIZATION"); fi
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             args+=("/d:sonar.pullrequest.key=${{ github.event.pull_request.number }}" "/d:sonar.pullrequest.branch=${{ github.head_ref }}" "/d:sonar.pullrequest.base=${{ github.base_ref }}")
           elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
@@ -92,14 +92,30 @@ jobs:
       - name: Test solution and collect coverage
         run: dotnet test src/OnkelMato.BlogEngine.sln --configuration Release --no-build --no-restore --logger trx --collect 'XPlat Code Coverage' --results-directory TestResults -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover,cobertura
       - name: Require coverage from all test projects
+        id: coverage
+        shell: bash
         run: |
-          test "$(find TestResults -name coverage.opencover.xml -type f | wc -l | tr -d ' ')" -ge 5
-          test "$(find TestResults -name coverage.cobertura.xml -type f | wc -l | tr -d ' ')" -ge 5
+          set -euo pipefail
+          cobertura_reports="$(find TestResults -type f -name coverage.cobertura.xml | sort)"
+          cobertura_count="$(printf '%s\n' "$cobertura_reports" | wc -l | tr -d ' ')"
+          opencover_count="$(find TestResults -type f -name coverage.opencover.xml | wc -l | tr -d ' ')"
+          test "$cobertura_count" -ge 5
+          test "$opencover_count" -ge 5
+          mkdir -p coverage-summary
+          coverage_files=''
+          index=0
+          while IFS= read -r report; do
+            index=$((index + 1))
+            target="coverage-summary/coverage-$index.cobertura.xml"
+            cp "$report" "$target"
+            coverage_files+="${coverage_files:+,}$target"
+          done <<< "$cobertura_reports"
+          echo "files=$coverage_files" >> "$GITHUB_OUTPUT"
       - name: Add coverage summary
-        if: always()
+        if: always() && steps.coverage.outcome == 'success'
         uses: irongut/CodeCoverageSummary@51cc3a756ddcd398d447c044c02cb6aa83fdae95 # v1.3.0
         with:
-          filename: TestResults/**/coverage.cobertura.xml
+          filename: ${{ steps.coverage.outputs.files }}
           badge: false
           fail_below_min: false
           format: markdown
