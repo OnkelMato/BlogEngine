@@ -217,11 +217,11 @@ jobs:
         if: always() && steps.amd64_archive.outcome == 'success'
         run: docker load --input blogengine-amd64.tar
       - name: Scan amd64 image
-        if: always() && steps.amd64_load.outcome == 'success'
-        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/work" aquasec/trivy:0.77.0 image --image-src docker --exit-code 1 --severity HIGH,CRITICAL --format json --output /work/trivy-amd64.json "docker.io/library/onkelmato-blogengine:${{ steps.revision.outputs.sha }}"
+        if: always() && steps.amd64_archive.outcome == 'success'
+        run: docker run --rm -v "$PWD:/work" aquasec/trivy:0.77.0 image --input /work/blogengine-amd64.tar --exit-code 1 --severity HIGH,CRITICAL --format json --output /work/trivy-amd64.json
       - name: Generate amd64 SBOM
-        if: always() && steps.amd64_load.outcome == 'success'
-        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/work" aquasec/trivy:0.77.0 image --image-src docker --format spdx-json --output /work/sbom-amd64.spdx.json "docker.io/library/onkelmato-blogengine:${{ steps.revision.outputs.sha }}"
+        if: always() && steps.amd64_archive.outcome == 'success'
+        run: docker run --rm -v "$PWD:/work" aquasec/trivy:0.77.0 image --input /work/blogengine-amd64.tar --format spdx-json --output /work/sbom-amd64.spdx.json
       - name: Prepare arm64 Docker archive
         id: arm64_archive
         if: always() && steps.oci.outcome == 'success' && needs.validate.outputs.kind != 'pr'
@@ -231,12 +231,11 @@ jobs:
         if: always() && steps.arm64_archive.outcome == 'success'
         run: docker load --input blogengine-arm64.tar
       - name: Scan arm64 image
-        if: always() && steps.arm64_load.outcome == 'success'
-        run: |
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/work" aquasec/trivy:0.77.0 image --image-src docker --exit-code 1 --severity HIGH,CRITICAL --format json --output /work/trivy-arm64.json "docker.io/library/onkelmato-blogengine:${{ steps.revision.outputs.sha }}"
+        if: always() && steps.arm64_archive.outcome == 'success'
+        run: docker run --rm -v "$PWD:/work" aquasec/trivy:0.77.0 image --input /work/blogengine-arm64.tar --exit-code 1 --severity HIGH,CRITICAL --format json --output /work/trivy-arm64.json
       - name: Generate arm64 SBOM
-        if: always() && steps.arm64_load.outcome == 'success'
-        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/work" aquasec/trivy:0.77.0 image --image-src docker --format spdx-json --output /work/sbom-arm64.spdx.json "docker.io/library/onkelmato-blogengine:${{ steps.revision.outputs.sha }}"
+        if: always() && steps.arm64_archive.outcome == 'success'
+        run: docker run --rm -v "$PWD:/work" aquasec/trivy:0.77.0 image --input /work/blogengine-arm64.tar --format spdx-json --output /work/sbom-arm64.spdx.json
       - name: Smoke test amd64 image
         if: success() && steps.amd64_load.outcome == 'success'
         run: |
