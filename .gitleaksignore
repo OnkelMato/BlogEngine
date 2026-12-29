@@ -1,0 +1,3 @@
+src/Softwarekueche.Signing/certificate.key
+certs/demo.key:private-key
+src/OnkelMato.BlogEngine.Web/demo.key

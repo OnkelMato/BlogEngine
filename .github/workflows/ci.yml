@@ -134,7 +134,7 @@ jobs:
           (cd artifacts/publish && zip -qr "../OnkelMatoBlogEngine_${{ needs.validate.outputs.version }}.zip" .)
       - name: Upload reports and release package
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dotnet-reports-${{ github.run_id }}
           path: |
@@ -153,7 +153,7 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
       - name: Test Markdown editor
@@ -175,7 +175,7 @@ jobs:
         run: docker run --rm -v "$PWD:/repo" aquasec/trivy:0.77.0 config --exit-code 1 --severity HIGH,CRITICAL --format json --output /repo/trivy-config.json /repo
       - name: Upload source scan reports
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: source-security-reports-${{ github.run_id }}
           path: |
@@ -203,8 +203,8 @@ jobs:
           else
             echo 'value=linux/amd64,linux/arm64' >> "$GITHUB_OUTPUT"
           fi
-      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       - name: Build OCI image artifact
         id: oci
         run: docker buildx build --platform '${{ steps.platforms.outputs.value }}' --provenance=false --sbom=true --output type=oci,dest=blogengine.oci.tar --tag 'onkelmato-blogengine:${{ steps.revision.outputs.sha }}' --build-arg BUILD_CONFIGURATION=Release --build-arg VERSION='${{ needs.validate.outputs.version || '0.0.0' }}' --build-arg CI_COMMIT_SHA='${{ steps.revision.outputs.sha }}' --file src/OnkelMato.BlogEngine.Web/Dockerfile src
@@ -237,7 +237,7 @@ jobs:
           exit 1
       - name: Upload scanned OCI image and SBOMs
         if: always() && steps.oci.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: scanned-container-${{ github.run_id }}
           path: |
@@ -279,7 +279,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: scanned-container-${{ github.run_id }}
       - name: Verify freshness and tag immutability
@@ -325,7 +325,7 @@ jobs:
           docker run --rm -v "$PWD:/work" quay.io/skopeo/stable:v1.25.2 copy --all --preserve-digests --dest-creds "${DOCKERHUB_USERNAME}:${DOCKERHUB_TOKEN}" --digestfile=/work/published-image-digest.txt oci-archive:/work/blogengine.oci.tar "$target"
       - name: Download release package
         if: steps.freshness.outputs.publish == 'true' && needs.validate.outputs.kind == 'release'
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: dotnet-reports-${{ github.run_id }}
           path: release-artifacts
