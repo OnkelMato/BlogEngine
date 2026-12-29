@@ -208,23 +208,31 @@ jobs:
       - name: Build OCI image artifact
         id: oci
         run: docker buildx build --platform '${{ steps.platforms.outputs.value }}' --provenance=false --sbom=true --output type=oci,dest=blogengine.oci.tar --tag 'onkelmato-blogengine:${{ steps.revision.outputs.sha }}' --build-arg BUILD_CONFIGURATION=Release --build-arg VERSION='${{ needs.validate.outputs.version || '0.0.0' }}' --build-arg CI_COMMIT_SHA='${{ steps.revision.outputs.sha }}' --file src/OnkelMato.BlogEngine.Web/Dockerfile src
-      - name: Scan amd64 image and write SBOM
+      - name: Prepare amd64 Docker archive
+        id: amd64_archive
         if: always() && steps.oci.outcome == 'success'
-        run: |
-          docker run --rm -v "$PWD:/work" aquasec/trivy:0.77.0 image --input /work/blogengine.oci.tar --platform linux/amd64 --exit-code 1 --severity HIGH,CRITICAL --format json --output /work/trivy-amd64.json
+        run: docker run --rm -v "$PWD:/work" quay.io/skopeo/stable:v1.25.2 --override-os linux --override-arch amd64 copy oci-archive:/work/blogengine.oci.tar "docker-archive:/work/blogengine-amd64.tar:docker.io/library/onkelmato-blogengine:${{ steps.revision.outputs.sha }}"
+      - name: Scan amd64 image
+        if: always() && steps.amd64_archive.outcome == 'success'
+        run: docker run --rm -v "$PWD:/work" aquasec/trivy:0.77.0 image --input /work/blogengine-amd64.tar --exit-code 1 --severity HIGH,CRITICAL --format json --output /work/trivy-amd64.json
       - name: Generate amd64 SBOM
-        if: always() && steps.oci.outcome == 'success'
-        run: docker run --rm -v "$PWD:/work" aquasec/trivy:0.77.0 image --input /work/blogengine.oci.tar --platform linux/amd64 --format spdx-json --output /work/sbom-amd64.spdx.json
-      - name: Scan arm64 image and write SBOM
+        if: always() && steps.amd64_archive.outcome == 'success'
+        run: docker run --rm -v "$PWD:/work" aquasec/trivy:0.77.0 image --input /work/blogengine-amd64.tar --format spdx-json --output /work/sbom-amd64.spdx.json
+      - name: Prepare arm64 Docker archive
+        id: arm64_archive
         if: always() && steps.oci.outcome == 'success' && needs.validate.outputs.kind != 'pr'
-        run: docker run --rm -v "$PWD:/work" aquasec/trivy:0.77.0 image --input /work/blogengine.oci.tar --platform linux/arm64 --exit-code 1 --severity HIGH,CRITICAL --format json --output /work/trivy-arm64.json
+        run: docker run --rm -v "$PWD:/work" quay.io/skopeo/stable:v1.25.2 --override-os linux --override-arch arm64 copy oci-archive:/work/blogengine.oci.tar "docker-archive:/work/blogengine-arm64.tar:docker.io/library/onkelmato-blogengine:${{ steps.revision.outputs.sha }}"
+      - name: Scan arm64 image
+        if: always() && steps.arm64_archive.outcome == 'success'
+        run: |
+          docker run --rm -v "$PWD:/work" aquasec/trivy:0.77.0 image --input /work/blogengine-arm64.tar --exit-code 1 --severity HIGH,CRITICAL --format json --output /work/trivy-arm64.json
       - name: Generate arm64 SBOM
-        if: always() && steps.oci.outcome == 'success' && needs.validate.outputs.kind != 'pr'
-        run: docker run --rm -v "$PWD:/work" aquasec/trivy:0.77.0 image --input /work/blogengine.oci.tar --platform linux/arm64 --format spdx-json --output /work/sbom-arm64.spdx.json
+        if: always() && steps.arm64_archive.outcome == 'success'
+        run: docker run --rm -v "$PWD:/work" aquasec/trivy:0.77.0 image --input /work/blogengine-arm64.tar --format spdx-json --output /work/sbom-arm64.spdx.json
       - name: Smoke test amd64 image
         if: success() && steps.oci.outcome == 'success'
         run: |
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/work" quay.io/skopeo/stable:v1.25.2 --override-os linux --override-arch amd64 copy oci-archive:/work/blogengine.oci.tar "docker-daemon:docker.io/library/onkelmato-blogengine:${{ steps.revision.outputs.sha }}"
+          docker load --input blogengine-amd64.tar
           docker volume create blogengine-smoke-data >/dev/null
           docker run -d --name blogengine-smoke -p 8080:8080 -v blogengine-smoke-data:/data "docker.io/library/onkelmato-blogengine:${{ steps.revision.outputs.sha }}"
           trap 'docker logs blogengine-smoke || true; docker rm -f blogengine-smoke || true; docker volume rm -f blogengine-smoke-data || true' EXIT
