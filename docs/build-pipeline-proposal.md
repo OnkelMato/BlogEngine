@@ -36,8 +36,11 @@ The Signing project is outside the solution and has no source entry point; it is
 | PR targeting `main` | .NET and JavaScript tests, coverage, security; Sonar on trusted PRs | Build, scan and smoke test amd64 | None | None |
 | Push to `main` | All required checks; Sonar analysis is submitted without waiting for its Quality Gate | Build and scan amd64 + arm64; smoke test amd64 | `latest` only | None |
 | Push of `v1.2.3` | All required checks against the tagged commit; Sonar analysis is submitted without waiting for its Quality Gate | Build and scan amd64 + arm64; smoke test amd64 | `1.2.3` only | Versioned ZIP / release `v1.2.3` |
+| Publish a GitHub release for `v1.2.3` | Same release checks | Build and scan amd64 + arm64; smoke test amd64 | `1.2.3` only | Attach release assets to the existing release, preserving its notes |
 | Other tags | No publication | None | None | None |
 | Scheduled security scan | Re-audit current dependencies | Rescan published digests | None | None |
+
+The workflow also supports manual dispatch on a version tag to retry publication. Tag pushes and release publication can both start runs; publishers for the same version are serialized, and a run skips publication when all release assets already exist. Existing partial assets must match the generated files; they are never overwritten. The release tag must point to a commit containing the workflow changes, and its commit must be reachable from `main`.
 
 Use a coarse `v[0-9]*` Actions trigger and then validate the entire tag against `^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`. The trigger alone does not validate SemVer; malformed matching tags fail validation. This initial policy supports stable releases; add prerelease support deliberately if needed.
 
@@ -146,7 +149,7 @@ Place `if` at step/job level. The existing Docker workflow places it inside `wit
 
 Cancel superseded PR runs. Serialize `latest` publishers without cancelling a publisher during its write, and check the current remote `main` SHA inside that serialized job before pushing; stale runs should skip publication. Concurrency alone does not guarantee commit order. Use independent concurrency groups for version tags so separate releases cannot cancel one another. [GitHub concurrency behavior](https://docs.github.com/en/actions/using-jobs/using-concurrency).
 
-For releases, preserve the version in assembly/package metadata, ZIP filename and OCI labels. Generate the ZIP from the same commit, scan its contents, and attach its checksum, SBOMs, image scan reports and image digest to the release. Publish the GitHub release after the versioned Docker image is available. The image publisher verifies an existing version tag has the same manifest digest before treating it as a retry; a different digest is rejected. Rerun failed publisher jobs in the original workflow run so they reuse the already scanned artifacts. GitHub release creation does not replace an existing release; if a create request has an ambiguous network result, inspect that release before retrying.
+For releases, preserve the version in assembly/package metadata, ZIP filename and OCI labels. Generate the ZIP from the same commit, scan its contents, and attach its checksum, SBOMs, image scan reports and image digest to the release. Publish the GitHub release after the versioned Docker image is available. The image publisher verifies an existing version tag has the same manifest digest before treating it as a retry; a different digest is rejected. Rerun failed publisher jobs in the original workflow run so they reuse the already scanned artifacts. Existing release notes and assets are preserved; an asset with different contents stops publication for manual inspection.
 
 ## Rollout and acceptance checks
 

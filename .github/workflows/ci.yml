@@ -6,6 +6,9 @@ on:
   push:
     branches: [main]
     tags: ['v[0-9]*']
+  release:
+    types: [published]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -298,6 +301,8 @@ jobs:
           name: scanned-container-${{ github.run_id }}
       - name: Verify freshness and tag immutability
         id: freshness
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -312,6 +317,19 @@ jobs:
             git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
             [[ "$(git rev-parse "refs/tags/${GITHUB_REF_NAME}^{commit}")" == "$GITHUB_SHA" ]] || { echo 'Release tag moved after validation.' >&2; exit 1; }
             git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+            # A tag push and a manually published release can both start this workflow.
+            # The serialized second publisher has nothing to do once all assets exist.
+            if gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' > /tmp/release-assets.txt 2>/dev/null; then
+              complete=true
+              for asset in "OnkelMatoBlogEngine_${{ needs.validate.outputs.version }}.zip" "OnkelMatoBlogEngine_${{ needs.validate.outputs.version }}.zip.sha256" sbom-amd64.spdx.json sbom-arm64.spdx.json trivy-amd64.json trivy-arm64.json trivy-release-package.json published-image-digest.txt; do
+                if ! grep -Fxq "$asset" /tmp/release-assets.txt; then complete=false; break; fi
+              done
+              if [[ "$complete" == true ]]; then
+                echo 'publish=false' >> "$GITHUB_OUTPUT"
+                echo 'Release assets already exist; skipping duplicate publication.'
+                exit 0
+              fi
+            fi
           fi
           echo 'publish=true' >> "$GITHUB_OUTPUT"
       - name: Publish scanned OCI artifact
@@ -331,7 +349,7 @@ jobs:
             local_digest="$(docker run --rm -v "$PWD:/work" quay.io/skopeo/stable:v1.25.1-immutable inspect --raw oci-archive:/work/blogengine.oci.tar | sha256sum | awk '{print $1}')"
             if remote_digest="$(docker run --rm quay.io/skopeo/stable:v1.25.1-immutable inspect --creds "${DOCKERHUB_USERNAME}:${DOCKERHUB_TOKEN}" --raw "$target" 2>/dev/null | sha256sum | awk '{print $1}')" && [[ -n "$remote_digest" ]]; then
               [[ "$remote_digest" == "$local_digest" ]] || { echo 'This version tag already points to different image contents.' >&2; exit 1; }
-              echo "$local_digest" > published-image-digest.txt
+              echo "sha256:$local_digest" > published-image-digest.txt
               echo 'Identical release image already exists; skipping the image copy.'
               exit 0
             fi
@@ -343,12 +361,26 @@ jobs:
         with:
           name: dotnet-reports-${{ github.run_id }}
           path: release-artifacts
-      - name: Create GitHub release
+      - name: Publish GitHub release assets
         if: steps.freshness.outputs.publish == 'true' && needs.validate.outputs.kind == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.validate.outputs.version }}
         run: |
           zip="release-artifacts/artifacts/OnkelMatoBlogEngine_${VERSION}.zip"
-          sha256sum "$zip" > "${zip}.sha256"
-          gh release create "v${VERSION}" "$zip" "${zip}.sha256" sbom-amd64.spdx.json sbom-arm64.spdx.json trivy-amd64.json trivy-arm64.json release-artifacts/artifacts/trivy-release-package.json published-image-digest.txt --verify-tag --generate-notes
+          (cd release-artifacts/artifacts && sha256sum "OnkelMatoBlogEngine_${VERSION}.zip" > "OnkelMatoBlogEngine_${VERSION}.zip.sha256")
+          tag="v${VERSION}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            mkdir -p existing-assets
+            for asset in "$zip" "${zip}.sha256" sbom-amd64.spdx.json sbom-arm64.spdx.json trivy-amd64.json trivy-arm64.json release-artifacts/artifacts/trivy-release-package.json published-image-digest.txt; do
+              name="$(basename "$asset")"
+              if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fxq "$name"; then
+                gh release download "$tag" --pattern "$name" --dir existing-assets
+                cmp -s "$asset" "existing-assets/$name" || { echo "Existing release asset differs: $name" >&2; exit 1; }
+              else
+                gh release upload "$tag" "$asset"
+              fi
+            done
+          else
+            gh release create "$tag" "$zip" "${zip}.sha256" sbom-amd64.spdx.json sbom-arm64.spdx.json trivy-amd64.json trivy-arm64.json release-artifacts/artifacts/trivy-release-package.json published-image-digest.txt --verify-tag --generate-notes
+          fi
