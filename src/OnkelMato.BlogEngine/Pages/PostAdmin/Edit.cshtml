@@ -3,6 +3,7 @@
 @using OnkelMato.BlogEngine.Pages.PostAdmin
 @model OnkelMato.BlogEngine.Pages.PostAdmin.EditModel
 @inject ISeoProvider SeoProvider
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
     SeoProvider.SetSiteInfo(Html, "Edit Post", "Blog Engine Post Edit Page", "noindex, nofollow");
 }
@@ -48,12 +49,76 @@
                 </div>
                 <div class="form-group">
                     <label asp-for="Post.MdPreview" class="control-label"></label>
-                    <textarea asp-for="Post.MdPreview" class="form-control" rows="10" cols="60"></textarea>
+                    <div class="markdown-editor" data-markdown-editor data-preview-url="@Url.Page(null, "MarkdownPreview")" data-gist-default-user="@(Configuration["Markdown:GitHubGist:User"] ?? string.Empty)" data-gist-default-id="@(Configuration["Markdown:GitHubGist:GistId"] ?? string.Empty)">
+                        <div class="markdown-tabs" aria-label="Markdown editor views">
+                            <button type="button" class="markdown-tab active" data-markdown-tab-target="source" aria-pressed="true">Markdown</button>
+                            <button type="button" class="markdown-tab" data-markdown-tab-target="preview" aria-pressed="false">Preview</button>
+                        </div>
+                        <div class="markdown-toolbar" data-markdown-source role="toolbar" aria-label="Markdown formatting">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="heading">Heading</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="bold"><strong>Bold</strong></button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="italic"><em>Italic</em></button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="link">Link</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="unordered-list">List</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="ordered-list">Numbered list</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="quote">Quote</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="code">Code</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="gist">GitHub Gist</button>
+                        </div>
+                        <textarea asp-for="Post.MdPreview" class="form-control" rows="10" cols="60" data-markdown-input data-markdown-source></textarea>
+                        <div class="markdown-preview" data-markdown-preview aria-live="polite" hidden>
+                            <h3>Live preview</h3>
+                            <div class="markdown-preview-content"></div>
+                        </div>
+                        <dialog class="markdown-gist-dialog" data-gist-dialog aria-labelledby="gist-dialog-title-md-preview">
+                            <h2 id="gist-dialog-title-md-preview">Insert GitHub Gist</h2>
+                            <label>GitHub user (optional)<input class="form-control" type="text" autocomplete="off" data-gist-user></label>
+                            <label>Gist ID<input class="form-control" type="text" autocomplete="off" data-gist-id></label>
+                            <label>Filename<input class="form-control" type="text" autocomplete="off" data-gist-file></label>
+                            <p class="text-danger" data-gist-error role="alert" hidden></p>
+                            <div class="markdown-gist-dialog-actions">
+                                <button type="button" class="btn btn-secondary" data-gist-cancel>Cancel</button>
+                                <button type="button" class="btn btn-primary" data-gist-insert>Insert Gist</button>
+                            </div>
+                        </dialog>
+                    </div>
                     <span asp-validation-for="Post.MdPreview" class="text-danger"></span>
                 </div>
                 <div class="form-group">
                     <label asp-for="Post.MdContent" class="control-label"></label>
-                    <textarea asp-for="Post.MdContent" class="form-control" rows="30" cols="60"></textarea>
+                    <div class="markdown-editor" data-markdown-editor data-preview-url="@Url.Page(null, "MarkdownPreview")" data-gist-default-user="@(Configuration["Markdown:GitHubGist:User"] ?? string.Empty)" data-gist-default-id="@(Configuration["Markdown:GitHubGist:GistId"] ?? string.Empty)">
+                        <div class="markdown-tabs" aria-label="Markdown editor views">
+                            <button type="button" class="markdown-tab active" data-markdown-tab-target="source" aria-pressed="true">Markdown</button>
+                            <button type="button" class="markdown-tab" data-markdown-tab-target="preview" aria-pressed="false">Preview</button>
+                        </div>
+                        <div class="markdown-toolbar" data-markdown-source role="toolbar" aria-label="Markdown formatting">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="heading">Heading</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="bold"><strong>Bold</strong></button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="italic"><em>Italic</em></button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="link">Link</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="unordered-list">List</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="ordered-list">Numbered list</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="quote">Quote</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="code">Code</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="gist">GitHub Gist</button>
+                        </div>
+                        <textarea asp-for="Post.MdContent" class="form-control" rows="30" cols="60" data-markdown-input data-markdown-source></textarea>
+                        <div class="markdown-preview" data-markdown-preview aria-live="polite" hidden>
+                            <h3>Live preview</h3>
+                            <div class="markdown-preview-content"></div>
+                        </div>
+                        <dialog class="markdown-gist-dialog" data-gist-dialog aria-labelledby="gist-dialog-title-md-content">
+                            <h2 id="gist-dialog-title-md-content">Insert GitHub Gist</h2>
+                            <label>GitHub user (optional)<input class="form-control" type="text" autocomplete="off" data-gist-user></label>
+                            <label>Gist ID<input class="form-control" type="text" autocomplete="off" data-gist-id></label>
+                            <label>Filename<input class="form-control" type="text" autocomplete="off" data-gist-file></label>
+                            <p class="text-danger" data-gist-error role="alert" hidden></p>
+                            <div class="markdown-gist-dialog-actions">
+                                <button type="button" class="btn btn-secondary" data-gist-cancel>Cancel</button>
+                                <button type="button" class="btn btn-primary" data-gist-insert>Insert Gist</button>
+                            </div>
+                        </dialog>
+                    </div>
                     <div class="form-text">Embed one file from a GitHub Gist with <code>:::gist &lt;gist-id&gt; user=&lt;username&gt; file=&lt;filename&gt; :::</code>.</div>
                     <span asp-validation-for="Post.MdContent" class="text-danger"></span>
                 </div>
@@ -82,4 +147,5 @@
     @{
         await Html.RenderPartialAsync("_ValidationScriptsPartial");
     }
+    <script src="~/js/markdown-editor.js" asp-append-version="true"></script>
 }

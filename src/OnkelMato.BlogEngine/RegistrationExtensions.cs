@@ -83,6 +83,7 @@ public static class RegistrationExtensions
         });
         builder.Services.AddAntiforgery(options =>
         {
+            options.HeaderName = "RequestVerificationToken";
             options.Cookie.Expiration = TimeSpan.FromDays(10);
             options.Cookie.HttpOnly = true;
             options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;

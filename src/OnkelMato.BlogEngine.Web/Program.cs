@@ -46,6 +46,7 @@ public class Program
         builder.AddBlogEngine();
         builder.Services.AddSingleton<IMarkdownExtension, GitHubGistMarkdownExtension>();
         builder.Services.AddSingleton<IMarkdownPipelineFactory, MarkdownPipelineFactory>();
+        builder.Services.AddSingleton<IMarkdownHtmlRenderer, MarkdownHtmlRenderer>();
         var enableRestEndpoints = builder.Configuration.GetValue<bool>("Blog:EnableRestEndpoints");
         builder.Services.AddBlogEngineRest();
         builder.Services.AddScoped<ILinkFactory, BlogEngineLinkFactory>();

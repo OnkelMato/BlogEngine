@@ -3,24 +3,35 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
 using OnkelMato.BlogEngine.Core.Configuration;
 using OnkelMato.BlogEngine.Core.Repository;
+using OnkelMato.BlogEngine.Core.Service;
 
 namespace OnkelMato.BlogEngine.Pages.PostAdmin;
 
 public class EditModel(
     BlogEngineReadRepository readRepository,
     BlogEngineEditRepository editRepository,
-    IOptionsMonitor<BlogConfiguration> postsConfiguration)
+    IOptionsMonitor<BlogConfiguration> postsConfiguration,
+    IMarkdownHtmlRenderer markdownHtmlRenderer)
     : PageModel
 {
     private readonly BlogEngineReadRepository _readRepository = readRepository ?? throw new ArgumentNullException(nameof(readRepository));
     private readonly BlogEngineEditRepository _editRepository = editRepository ?? throw new ArgumentNullException(nameof(editRepository));
     private readonly IOptionsMonitor<BlogConfiguration> _postsConfiguration = postsConfiguration ?? throw new ArgumentNullException(nameof(postsConfiguration));
+    private readonly IMarkdownHtmlRenderer _markdownHtmlRenderer = markdownHtmlRenderer ?? throw new ArgumentNullException(nameof(markdownHtmlRenderer));
 
     [BindProperty]
     public PostModel Post { get; set; } = null!;
 
     [BindProperty(Name = "redirect_uri", SupportsGet = true)]
     public string? RedirectUri { get; set; }
+
+    public IActionResult OnPostMarkdownPreview([FromBody] MarkdownPreviewRequest request)
+    {
+        if (!_postsConfiguration.CurrentValue.AllowAdministration)
+            return Forbid();
+
+        return Content(_markdownHtmlRenderer.RenderToHtml(request.Markdown ?? string.Empty), "text/html; charset=utf-8");
+    }
 
     public async Task<IActionResult> OnGetAsync(Guid? id)
     {

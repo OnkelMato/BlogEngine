@@ -1,6 +1,5 @@
 using System;
 using System.ComponentModel.DataAnnotations;
-using MarkdownProcessor = Markdig.Markdown;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
@@ -13,7 +12,7 @@ namespace OnkelMato.BlogEngine.Web.Pages;
 public class PostsModel(
     BlogEngineReadRepository readRepository,
     IOptionsMonitor<BlogConfiguration> postsConfiguration,
-    IMarkdownPipelineFactory markdownPipelineFactory) : PageModel
+    IMarkdownHtmlRenderer markdownHtmlRenderer) : PageModel
 {
     public class PostModel
     {
@@ -32,7 +31,7 @@ public class PostsModel(
 
     private readonly BlogEngineReadRepository _readRepository = readRepository ?? throw new ArgumentNullException(nameof(readRepository));
     private readonly IOptionsMonitor<BlogConfiguration> _postsConfiguration = postsConfiguration ?? throw new ArgumentNullException(nameof(postsConfiguration));
-    private readonly IMarkdownPipelineFactory _markdownPipelineFactory = markdownPipelineFactory ?? throw new ArgumentNullException(nameof(markdownPipelineFactory));
+    private readonly IMarkdownHtmlRenderer _markdownHtmlRenderer = markdownHtmlRenderer ?? throw new ArgumentNullException(nameof(markdownHtmlRenderer));
 
     public bool AllowBlogAdministration => _postsConfiguration.CurrentValue.AllowAdministration;
     public PostModel Post { get; set; } = new();
@@ -62,8 +61,8 @@ public class PostsModel(
             UpdatedAt = dbPost.UpdatedAt,
             PublishedAt = dbPost.PublishedAt,
             HeaderImage = dbPost.HeaderImage?.UniqueId,
-            HtmlPreview = MarkdownProcessor.ToHtml(dbPost.MdPreview, _markdownPipelineFactory.CreatePipeline()),
-            HtmlContent = MarkdownProcessor.ToHtml(dbPost.MdContent ?? string.Empty, _markdownPipelineFactory.CreatePipeline())
+            HtmlPreview = _markdownHtmlRenderer.RenderToHtml(dbPost.MdPreview),
+            HtmlContent = _markdownHtmlRenderer.RenderToHtml(dbPost.MdContent ?? string.Empty)
         };
 
         return Page();

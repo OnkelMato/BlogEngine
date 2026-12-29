@@ -32,6 +32,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
+	  <ProjectReference Include="..\OnkelMato.BlogEngine.Web\OnkelMato.BlogEngine.Web.csproj" />
 	  <ProjectReference Include="..\OnkelMato.BlogEngine.Core\OnkelMato.BlogEngine.Core.csproj" />
 	</ItemGroup>
 

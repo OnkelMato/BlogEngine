@@ -16,7 +16,9 @@ public sealed class MarkdownPipelineFactory : IMarkdownPipelineFactory
         var registeredExtensions = extensions.ToArray();
         _pipeline = new Lazy<MarkdownPipeline>(() =>
         {
-            var builder = new MarkdownPipelineBuilder();
+            // Markdown is user supplied. Raw HTML is disabled; generated Markdown HTML
+            // and the trusted Gist extension are still rendered and sanitized downstream.
+            var builder = new MarkdownPipelineBuilder().DisableHtml();
             foreach (var extension in registeredExtensions)
                 builder.Extensions.Add(extension);
             return builder.Build();
