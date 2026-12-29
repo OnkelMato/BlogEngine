@@ -2,15 +2,14 @@ using FluentAssertions;
 using NUnit.Framework;
 using OnkelMato.BlogEngine.Web.Markdown;
 
-namespace OnkelMato.BlogEngine.Core.Tests.Markdown;
+namespace OnkelMato.BlogEngine.Web.Tests.Markdown;
 
 [TestFixture]
 public sealed class MarkdownHtmlRendererTests
 {
-    private MarkdownHtmlRenderer CreateRenderer()
+    private static MarkdownHtmlRenderer CreateRenderer()
     {
-        var extension = new GitHubGistMarkdownExtension();
-        var pipelineFactory = new MarkdownPipelineFactory([extension]);
+        var pipelineFactory = new MarkdownPipelineFactory([new GitHubGistMarkdownExtension()]);
         return new MarkdownHtmlRenderer(pipelineFactory);
     }
 

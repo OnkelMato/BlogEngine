@@ -160,7 +160,7 @@ public class DbToModelExtensionTests
             PublishedAt = publishedAt,
             Order = 5,
             HeaderImage = null,
-            PostTags = null
+            PostTags = null!
         };
 
         // Act
@@ -209,7 +209,7 @@ public class DbToModelExtensionTests
             PublishedAt = DateTime.UtcNow,
             Order = 1,
             HeaderImage = headerImageDb,
-            PostTags = null
+            PostTags = null!
         };
 
         // Act
@@ -274,7 +274,7 @@ public class DbToModelExtensionTests
             PublishedAt = DateTime.UtcNow,
             Order = 1,
             HeaderImage = null,
-            PostTags = null
+            PostTags = null!
         };
 
         // Act
@@ -304,8 +304,8 @@ public class DbToModelExtensionTests
             CreatedAt = createdAt,
             UpdatedAt = updatedAt,
             CSS = "body { color: red; }",
-            Posts = null,
-            PostImages = null
+            Posts = null!,
+            PostImages = null!
         };
 
         // Act
@@ -364,7 +364,7 @@ public class DbToModelExtensionTests
             UpdatedAt = DateTime.UtcNow,
             CSS = null,
             Posts = posts,
-            PostImages = null
+            PostImages = null!
         };
 
         // Act
@@ -414,7 +414,7 @@ public class DbToModelExtensionTests
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow,
             CSS = null,
-            Posts = null,
+            Posts = null!,
             PostImages = postImages
         };
 
@@ -441,8 +441,8 @@ public class DbToModelExtensionTests
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow,
             CSS = null,
-            Posts = null,
-            PostImages = null
+            Posts = null!,
+            PostImages = null!
         };
 
         // Act
