@@ -224,9 +224,9 @@ jobs:
       - name: Smoke test amd64 image
         if: success() && steps.oci.outcome == 'success'
         run: |
-          docker load --input blogengine.oci.tar --platform linux/amd64
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/work" quay.io/skopeo/stable:v1.25.2 --override-os linux --override-arch amd64 copy oci-archive:/work/blogengine.oci.tar "docker-daemon:docker.io/library/onkelmato-blogengine:${{ steps.revision.outputs.sha }}"
           docker volume create blogengine-smoke-data >/dev/null
-          docker run -d --name blogengine-smoke -p 8080:8080 -v blogengine-smoke-data:/data "onkelmato-blogengine:${{ steps.revision.outputs.sha }}"
+          docker run -d --name blogengine-smoke -p 8080:8080 -v blogengine-smoke-data:/data "docker.io/library/onkelmato-blogengine:${{ steps.revision.outputs.sha }}"
           trap 'docker logs blogengine-smoke || true; docker rm -f blogengine-smoke || true; docker volume rm -f blogengine-smoke-data || true' EXIT
           for attempt in $(seq 1 30); do
             code="$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/ || true)"
