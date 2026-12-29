@@ -53,6 +53,7 @@
                 <div class="form-group">
                     <label asp-for="Post.MdContent" class="control-label"></label>
                     <textarea asp-for="Post.MdContent" class="form-control" rows="20"></textarea>
+                    <div class="form-text">Embed one file from a GitHub Gist with <code>:::gist &lt;gist-id&gt; user=&lt;username&gt; file=&lt;filename&gt; :::</code>.</div>
                     <span asp-validation-for="Post.MdContent" class="text-danger"></span>
                 </div>
                 <div class="form-group">

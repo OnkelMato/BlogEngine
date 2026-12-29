@@ -18,11 +18,11 @@
                 <h1>@Html.DisplayFor(modelItem => Model.Post.Title)</h1>
             </div>
             <div class="card-footer post-preview">
-                <p>@(new HtmlString(Model.Post.HtmlPreview))</p>
+                <div class="markdown-content">@(new HtmlString(Model.Post.HtmlPreview))</div>
 
             </div>
             <div class="card-body">
-                <p>@(new HtmlString(Model.Post.HtmlContent))</p>
+                <div class="markdown-content">@(new HtmlString(Model.Post.HtmlContent))</div>
 
             </div>
             <div class="card-footer text-right">

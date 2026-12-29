@@ -6,13 +6,15 @@ namespace OnkelMato.BlogEngine.Core.Service;
 
 public class BlogEngineRssProvider(
     BlogEngineReadRepository repository,
-    ILinkFactory linkFactory) : IBlogEngineRssProvider
+    ILinkFactory linkFactory,
+    IMarkdownPipelineFactory markdownPipelineFactory) : IBlogEngineRssProvider
 {
     public async Task<SyndicationFeed> RetrieveSyndicationFeed()
     {
         var blog = repository.Blog()!;
         var posts = repository.PostsOnBlog(1, 25).ToArray();
         var lastUpdateTime = posts.Max(x => x.UpdatedAt);
+        var markdownPipeline = markdownPipelineFactory.CreatePipeline();
 
         var feed = new SyndicationFeed(
             blog.Title,
@@ -23,10 +25,10 @@ public class BlogEngineRssProvider(
                 var result = new SyndicationItem()
                 {
                     Title = new TextSyndicationContent(x.Title),
-                    Content = new TextSyndicationContent(Markdown.ToHtml(x.MdContent ?? string.Empty),
+                    Content = new TextSyndicationContent(Markdown.ToHtml(x.MdContent ?? string.Empty, markdownPipeline),
                         TextSyndicationContentKind.Html),
                     Id = x.UniqueId.ToString(),
-                    Summary = new TextSyndicationContent(Markdown.ToHtml(x.MdPreview), TextSyndicationContentKind.Html),
+                    Summary = new TextSyndicationContent(Markdown.ToHtml(x.MdPreview, markdownPipeline), TextSyndicationContentKind.Html),
                     BaseUri = new Uri(linkFactory.CreatePostLink(x)),
                     Links =
                     {

@@ -1,15 +1,19 @@
 using System;
 using System.ComponentModel.DataAnnotations;
-using Markdig;
+using MarkdownProcessor = Markdig.Markdown;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
 using OnkelMato.BlogEngine.Core.Configuration;
 using OnkelMato.BlogEngine.Core.Repository;
+using OnkelMato.BlogEngine.Core.Service;
 
 namespace OnkelMato.BlogEngine.Web.Pages;
 
-public class PostsModel(BlogEngineReadRepository readRepository, IOptionsMonitor<BlogConfiguration> postsConfiguration) : PageModel
+public class PostsModel(
+    BlogEngineReadRepository readRepository,
+    IOptionsMonitor<BlogConfiguration> postsConfiguration,
+    IMarkdownPipelineFactory markdownPipelineFactory) : PageModel
 {
     public class PostModel
     {
@@ -28,6 +32,7 @@ public class PostsModel(BlogEngineReadRepository readRepository, IOptionsMonitor
 
     private readonly BlogEngineReadRepository _readRepository = readRepository ?? throw new ArgumentNullException(nameof(readRepository));
     private readonly IOptionsMonitor<BlogConfiguration> _postsConfiguration = postsConfiguration ?? throw new ArgumentNullException(nameof(postsConfiguration));
+    private readonly IMarkdownPipelineFactory _markdownPipelineFactory = markdownPipelineFactory ?? throw new ArgumentNullException(nameof(markdownPipelineFactory));
 
     public bool AllowBlogAdministration => _postsConfiguration.CurrentValue.AllowAdministration;
     public PostModel Post { get; set; } = new();
@@ -57,8 +62,8 @@ public class PostsModel(BlogEngineReadRepository readRepository, IOptionsMonitor
             UpdatedAt = dbPost.UpdatedAt,
             PublishedAt = dbPost.PublishedAt,
             HeaderImage = dbPost.HeaderImage?.UniqueId,
-            HtmlPreview = Markdown.ToHtml(dbPost.MdPreview),
-            HtmlContent = Markdown.ToHtml(dbPost.MdContent ?? string.Empty)
+            HtmlPreview = MarkdownProcessor.ToHtml(dbPost.MdPreview, _markdownPipelineFactory.CreatePipeline()),
+            HtmlContent = MarkdownProcessor.ToHtml(dbPost.MdContent ?? string.Empty, _markdownPipelineFactory.CreatePipeline())
         };
 
         return Page();

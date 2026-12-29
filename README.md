@@ -33,4 +33,5 @@ REST and MCP are disabled by default. Enable them independently with `Blog:Enabl
 
 - [Docker deployment](docs/docker.md)
 - [REST API and MCP](docs/rest-and-mcp.md)
+- [Markdown and GitHub Gist embeds](docs/markdown.md)
 - [Import, export, and signing certificates](docs/import-export.md)

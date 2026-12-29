@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using Markdig;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
 using System.ComponentModel.DataAnnotations;
 using System.Linq;
+using MarkdownProcessor = Markdig.Markdown;
 using OnkelMato.BlogEngine.Core.Configuration;
 using OnkelMato.BlogEngine.Core.Repository;
 using OnkelMato.BlogEngine.Core.Service;
@@ -15,6 +15,7 @@ namespace OnkelMato.BlogEngine.Web.Pages;
 public class IndexModel(
     BlogEngineReadRepository repository, 
     ILinkFactory linkFactory,
+    IMarkdownPipelineFactory markdownPipelineFactory,
     IOptionsMonitor<BlogConfiguration> postsConfiguration)
     : PageModel
 {
@@ -37,6 +38,7 @@ public class IndexModel(
 
     private readonly BlogEngineReadRepository _repository = repository ?? throw new ArgumentNullException(nameof(repository));
     private readonly IOptionsMonitor<BlogConfiguration> _postsConfiguration = postsConfiguration ?? throw new ArgumentNullException(nameof(postsConfiguration));
+    private readonly IMarkdownPipelineFactory _markdownPipelineFactory = markdownPipelineFactory ?? throw new ArgumentNullException(nameof(markdownPipelineFactory));
 
     public IList<PostModel> Posts { get; set; } = [];
 
@@ -74,7 +76,7 @@ public class IndexModel(
                 PublishedAt = x.PublishedAt,
                 HasContent = x.MdContent != null,
                 HeaderImage = x.HeaderImage?.UniqueId,
-                HtmlPreview = Markdown.ToHtml(x.MdPreview),
+                HtmlPreview = MarkdownProcessor.ToHtml(x.MdPreview, _markdownPipelineFactory.CreatePipeline()),
                 Tags = x.PostTags.ToArray()
 
             }).ToList();

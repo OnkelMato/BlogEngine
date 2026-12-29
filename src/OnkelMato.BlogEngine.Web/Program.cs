@@ -11,6 +11,8 @@ using System.IO;
 using OnkelMato.BlogEngine.Core.Service;
 using OnkelMato.BlogEngine.MCP;
 using OnkelMato.BlogEngine.REST;
+using OnkelMato.BlogEngine.Web.Markdown;
+using Markdig;
 
 namespace OnkelMato.BlogEngine.Web;
 
@@ -42,6 +44,8 @@ public class Program
 
         // add all blog engine infrastructure services
         builder.AddBlogEngine();
+        builder.Services.AddSingleton<IMarkdownExtension, GitHubGistMarkdownExtension>();
+        builder.Services.AddSingleton<IMarkdownPipelineFactory, MarkdownPipelineFactory>();
         var enableRestEndpoints = builder.Configuration.GetValue<bool>("Blog:EnableRestEndpoints");
         builder.Services.AddBlogEngineRest();
         builder.Services.AddScoped<ILinkFactory, BlogEngineLinkFactory>();
