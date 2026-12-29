@@ -1,15 +1,18 @@
 using System;
 using System.ComponentModel.DataAnnotations;
-using Markdig;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
 using OnkelMato.BlogEngine.Core.Configuration;
 using OnkelMato.BlogEngine.Core.Repository;
+using OnkelMato.BlogEngine.Core.Service;
 
 namespace OnkelMato.BlogEngine.Web.Pages;
 
-public class PostsModel(BlogEngineReadRepository readRepository, IOptionsMonitor<BlogConfiguration> postsConfiguration) : PageModel
+public class PostsModel(
+    BlogEngineReadRepository readRepository,
+    IOptionsMonitor<BlogConfiguration> postsConfiguration,
+    IMarkdownHtmlRenderer markdownHtmlRenderer) : PageModel
 {
     public class PostModel
     {
@@ -28,6 +31,7 @@ public class PostsModel(BlogEngineReadRepository readRepository, IOptionsMonitor
 
     private readonly BlogEngineReadRepository _readRepository = readRepository ?? throw new ArgumentNullException(nameof(readRepository));
     private readonly IOptionsMonitor<BlogConfiguration> _postsConfiguration = postsConfiguration ?? throw new ArgumentNullException(nameof(postsConfiguration));
+    private readonly IMarkdownHtmlRenderer _markdownHtmlRenderer = markdownHtmlRenderer ?? throw new ArgumentNullException(nameof(markdownHtmlRenderer));
 
     public bool AllowBlogAdministration => _postsConfiguration.CurrentValue.AllowAdministration;
     public PostModel Post { get; set; } = new();
@@ -57,8 +61,8 @@ public class PostsModel(BlogEngineReadRepository readRepository, IOptionsMonitor
             UpdatedAt = dbPost.UpdatedAt,
             PublishedAt = dbPost.PublishedAt,
             HeaderImage = dbPost.HeaderImage?.UniqueId,
-            HtmlPreview = Markdown.ToHtml(dbPost.MdPreview),
-            HtmlContent = Markdown.ToHtml(dbPost.MdContent ?? string.Empty)
+            HtmlPreview = _markdownHtmlRenderer.RenderToHtml(dbPost.MdPreview),
+            HtmlContent = _markdownHtmlRenderer.RenderToHtml(dbPost.MdContent ?? string.Empty)
         };
 
         return Page();

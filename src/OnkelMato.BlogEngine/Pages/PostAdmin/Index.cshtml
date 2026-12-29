@@ -81,6 +81,7 @@
                                                 <a asp-page="./Edit" asp-route-id="@item.UniqueId" class="btn btn-primary">Edit</a>
                                                 <a asp-page="./Details" asp-route-id="@item.UniqueId" class="btn btn-primary">Details</a>
                                                 <a asp-page="./Delete" asp-route-id="@item.UniqueId" class="btn btn-danger">Delete</a>
+                                                <a href="@item.PublicLink" class="btn btn-secondary">View</a>
                                             }
                                             @if (Model.AllowExport)
                                             {

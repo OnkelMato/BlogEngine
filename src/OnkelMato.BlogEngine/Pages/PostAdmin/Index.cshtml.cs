@@ -3,16 +3,19 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
 using OnkelMato.BlogEngine.Core.Configuration;
 using OnkelMato.BlogEngine.Core.Repository;
+using OnkelMato.BlogEngine.Core.Service;
 
 namespace OnkelMato.BlogEngine.Pages.PostAdmin;
 
 public class IndexModel(
     BlogEngineReadRepository repository,
     IOptionsMonitor<BlogConfiguration> postsConfiguration,
+    ILinkFactory linkFactory,
     IOptionsMonitor<ImportExportConfiguration> importExportConfiguration)
     : PageModel
 {
     private readonly IOptionsMonitor<BlogConfiguration> _postsConfiguration = postsConfiguration ?? throw new ArgumentNullException(nameof(postsConfiguration));
+    protected readonly ILinkFactory linkFactory = linkFactory ?? throw new ArgumentNullException(nameof(linkFactory));
 
     [BindProperty(Name = "redirect_uri", SupportsGet = true)]
     public string? RedirectUri { get; set; }
@@ -29,7 +32,7 @@ public class IndexModel(
 
         try
         {
-            Posts = (await repository.GetAllPosts()).Select(x => x.ToModel());
+            Posts = (await repository.GetAllPosts()).Select(x => x.ToModel(linkFactory.CreatePostLink(x))).OrderByDescending(x => x.UpdatedAt).ToList();
         }
         catch (Exception e)
         {

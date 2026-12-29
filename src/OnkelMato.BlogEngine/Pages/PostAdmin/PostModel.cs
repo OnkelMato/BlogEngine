@@ -40,4 +40,6 @@ public class PostModel
 
     [Display(Name = "Posts Image")]
     public bool HasHeaderImage => HeaderImage is not null;
+
+    public string? PublicLink { get; internal set; }
 }

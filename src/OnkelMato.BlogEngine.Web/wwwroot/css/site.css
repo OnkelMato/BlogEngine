@@ -69,3 +69,95 @@ footer {
 .post-preview {
     font-style: italic;
 }
+.markdown-editor {
+    margin-bottom: 1rem;
+}
+
+.markdown-editor [hidden] {
+    display: none !important;
+}
+
+.markdown-tabs {
+    display: flex;
+    gap: .25rem;
+    border-bottom: 1px solid #dee2e6;
+    margin-bottom: .75rem;
+}
+
+.markdown-tab {
+    padding: .45rem .8rem;
+    border: 1px solid transparent;
+    border-radius: .25rem .25rem 0 0;
+    background: transparent;
+    color: #495057;
+}
+
+.markdown-tab.active {
+    margin-bottom: -1px;
+    border-color: #dee2e6 #dee2e6 #fff;
+    background: #fff;
+    color: #212529;
+}
+
+.markdown-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+    margin-bottom: .5rem;
+}
+
+.markdown-preview {
+    margin-top: 1rem;
+    padding: 1rem;
+    border: 1px solid #dee2e6;
+    border-radius: .25rem;
+    background: #fff;
+}
+
+.markdown-preview h3 {
+    font-size: 1rem;
+    color: #6c757d;
+    margin-bottom: .75rem;
+}
+
+.markdown-preview-content {
+    overflow-wrap: anywhere;
+}
+
+.markdown-gist-dialog {
+    width: min(32rem, calc(100vw - 2rem));
+    padding: 1.25rem;
+    border: 1px solid #dee2e6;
+    border-radius: .4rem;
+}
+
+.markdown-gist-dialog::backdrop {
+    background: rgb(0 0 0 / 45%);
+}
+
+.markdown-gist-dialog h2 {
+    font-size: 1.25rem;
+    margin-bottom: 1rem;
+}
+
+.markdown-gist-dialog label {
+    display: block;
+    margin-bottom: .75rem;
+}
+
+.markdown-gist-dialog label input {
+    margin-top: .25rem;
+}
+
+.markdown-gist-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: .5rem;
+    margin-top: 1rem;
+}
+
+.github-gist-preview {
+    width: 100%;
+    min-height: 12rem;
+    border: 0;
+}

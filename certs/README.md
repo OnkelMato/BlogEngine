@@ -1,16 +1,7 @@
-## Generation of a Self Signed Certificate
-Generation of a self-signed SSL certificate involves a simple 3-step procedure:
+# Certificates
 
-__STEP 1__: Create the server private key
-```sh
-openssl genrsa -out cert.key 2048
-```
-__STEP 2__: Create the certificate signing request (CSR)
-```sh
-openssl req -new -key cert.key -out cert.csr
-```
-__STEP 3__: Sign the certificate using the private key and CSR
-```sh
-openssl x509 -req -days 3650 -in cert.csr -signkey cert.key -out cert.crt
-```
-Congratulations! You now have a self-signed SSL certificate valid for 10 years.
+The certificates and keys in this directory are development examples. Do not use the private key for production.
+
+Blog Engine uses X.509 certificates here to verify **content signatures** on imports. These are separate from HTTPS/TLS certificates used to secure a web connection. See [Import, export, and signing certificates](../docs/import-export.md) for generation, configuration, and transfer flows.
+
+`SignExport.ps1` signs the exact UTF-8 bytes of a JSON file and writes a base64 signature beside it as `<file>.sig`.

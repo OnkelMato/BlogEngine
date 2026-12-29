@@ -1,4 +1,3 @@
-using Markdig;
 using OnkelMato.BlogEngine.Core.Repository;
 using System.ServiceModel.Syndication;
 
@@ -6,14 +5,14 @@ namespace OnkelMato.BlogEngine.Core.Service;
 
 public class BlogEngineRssProvider(
     BlogEngineReadRepository repository,
-    ILinkFactory linkFactory) : IBlogEngineRssProvider
+    ILinkFactory linkFactory,
+    IMarkdownHtmlRenderer markdownHtmlRenderer) : IBlogEngineRssProvider
 {
     public async Task<SyndicationFeed> RetrieveSyndicationFeed()
     {
         var blog = repository.Blog()!;
         var posts = repository.PostsOnBlog(1, 25).ToArray();
         var lastUpdateTime = posts.Max(x => x.UpdatedAt);
-
         var feed = new SyndicationFeed(
             blog.Title,
             blog.Description,
@@ -23,10 +22,10 @@ public class BlogEngineRssProvider(
                 var result = new SyndicationItem()
                 {
                     Title = new TextSyndicationContent(x.Title),
-                    Content = new TextSyndicationContent(Markdown.ToHtml(x.MdContent ?? string.Empty),
+                    Content = new TextSyndicationContent(markdownHtmlRenderer.RenderToHtml(x.MdContent ?? string.Empty),
                         TextSyndicationContentKind.Html),
                     Id = x.UniqueId.ToString(),
-                    Summary = new TextSyndicationContent(Markdown.ToHtml(x.MdPreview), TextSyndicationContentKind.Html),
+                    Summary = new TextSyndicationContent(markdownHtmlRenderer.RenderToHtml(x.MdPreview), TextSyndicationContentKind.Html),
                     BaseUri = new Uri(linkFactory.CreatePostLink(x)),
                     Links =
                     {

@@ -36,7 +36,9 @@
                     }
                 </div>
                 <div class="card-body">
-                    @(new HtmlString(item.HtmlPreview))
+                    <div class="markdown-content">
+                        @(new HtmlString(item.HtmlPreview))
+                    </div>
                     @foreach (var tag in (item.Tags)
                                     )
                     {

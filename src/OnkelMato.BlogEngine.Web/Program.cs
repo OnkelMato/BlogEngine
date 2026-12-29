@@ -9,9 +9,10 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using OnkelMato.BlogEngine.Core.Service;
-using ModelContextProtocol.AspNetCore;
-using ModelContextProtocol.Server;
-using OnkelMato.BlogEngine.Web.Mcp;
+using OnkelMato.BlogEngine.MCP;
+using OnkelMato.BlogEngine.REST;
+using OnkelMato.BlogEngine.Web.Markdown;
+using Markdig;
 
 namespace OnkelMato.BlogEngine.Web;
 
@@ -43,14 +44,15 @@ public class Program
 
         // add all blog engine infrastructure services
         builder.AddBlogEngine();
+        builder.Services.AddSingleton<IMarkdownExtension, GitHubGistMarkdownExtension>();
+        builder.Services.AddSingleton<IMarkdownPipelineFactory, MarkdownPipelineFactory>();
+        builder.Services.AddSingleton<IMarkdownHtmlRenderer, MarkdownHtmlRenderer>();
+        var enableRestEndpoints = builder.Configuration.GetValue<bool>("Blog:EnableRestEndpoints");
+        builder.Services.AddBlogEngineRest();
         builder.Services.AddScoped<ILinkFactory, BlogEngineLinkFactory>();
         var enableMcpServer = builder.Configuration.GetValue<bool>("Blog:EnableMcpServer");
         if (enableMcpServer)
-        {
-            builder.Services.AddMcpServer()
-                .WithHttpTransport(options => options.SessionMode = HttpServerSessionMode.Stateless)
-                .WithTools<BlogEngineMcpTools>();
-        }
+            builder.Services.AddBlogEngineMcp();
         var enableRssFeed = builder.Configuration.GetValue<bool>("Blog:EnableRssFeed");
         if (enableRssFeed) builder.AddRssFeed();
 
@@ -79,10 +81,16 @@ public class Program
         app.EnsureDatabase();
         app.UseStaticFiles();
         app.UseRouting();
+        if (enableRestEndpoints)
+        {
+            app.UseSwagger();
+            app.UseSwaggerUI(options =>
+                options.SwaggerEndpoint("/swagger/v1/swagger.json", "Blog Engine REST API v1"));
+        }
         app.MapRazorPages();
-        app.MapControllers();
+        app.MapBlogEngineRest();
         if (enableMcpServer)
-            app.MapMcp("/mcp");
+            app.MapBlogEngineMcp();
         app.Run();
     }
 }

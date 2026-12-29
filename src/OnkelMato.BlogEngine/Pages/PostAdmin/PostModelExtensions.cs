@@ -4,7 +4,7 @@ namespace OnkelMato.BlogEngine.Pages.PostAdmin;
 
 public static class PostModelExtensions
 {
-    public static PostModel ToModel(this Post post)
+    public static PostModel ToModel(this Post post, string? publicLink = null)
     {
         if (post == null) throw new ArgumentNullException(nameof(post));
 
@@ -20,6 +20,7 @@ public static class PostModelExtensions
             HeaderImage = post.HeaderImage?.UniqueId,
             MdPreview = post.MdPreview,
             Tags = string.Join(',', post.PostTags.ToArray()),
+            PublicLink = publicLink,
         };
     }
 

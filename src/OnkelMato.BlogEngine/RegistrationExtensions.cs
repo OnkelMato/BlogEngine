@@ -56,6 +56,7 @@ public static class RegistrationExtensions
         builder.Services.AddScoped<BlogEngineEditRepository>(); // scoped because DbContext (dependency) is scoped
         builder.Services.AddScoped<BlogEngineMgmtRepository>(); // scoped because DbContext (dependency) is scoped
         builder.Services.AddScoped<BlogEngineImportExportRepository>(); // scoped because DbContext (dependency) is scoped
+        builder.Services.AddScoped<IBlogEngineRepositoryFactory, BlogEngineRepositoryFactory>();
 
         // by using a middleware which is only enabled when configured, it cannot be used accidentally
         if (useBlogSelectorMiddleware)
@@ -82,6 +83,7 @@ public static class RegistrationExtensions
         });
         builder.Services.AddAntiforgery(options =>
         {
+            options.HeaderName = "RequestVerificationToken";
             options.Cookie.Expiration = TimeSpan.FromDays(10);
             options.Cookie.HttpOnly = true;
             options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;

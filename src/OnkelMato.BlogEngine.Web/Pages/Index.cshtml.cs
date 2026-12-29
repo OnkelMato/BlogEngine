@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Markdig;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
@@ -15,6 +14,7 @@ namespace OnkelMato.BlogEngine.Web.Pages;
 public class IndexModel(
     BlogEngineReadRepository repository, 
     ILinkFactory linkFactory,
+    IMarkdownHtmlRenderer markdownHtmlRenderer,
     IOptionsMonitor<BlogConfiguration> postsConfiguration)
     : PageModel
 {
@@ -37,6 +37,7 @@ public class IndexModel(
 
     private readonly BlogEngineReadRepository _repository = repository ?? throw new ArgumentNullException(nameof(repository));
     private readonly IOptionsMonitor<BlogConfiguration> _postsConfiguration = postsConfiguration ?? throw new ArgumentNullException(nameof(postsConfiguration));
+    private readonly IMarkdownHtmlRenderer _markdownHtmlRenderer = markdownHtmlRenderer ?? throw new ArgumentNullException(nameof(markdownHtmlRenderer));
 
     public IList<PostModel> Posts { get; set; } = [];
 
@@ -74,7 +75,7 @@ public class IndexModel(
                 PublishedAt = x.PublishedAt,
                 HasContent = x.MdContent != null,
                 HeaderImage = x.HeaderImage?.UniqueId,
-                HtmlPreview = Markdown.ToHtml(x.MdPreview),
+                HtmlPreview = _markdownHtmlRenderer.RenderToHtml(x.MdPreview),
                 Tags = x.PostTags.ToArray()
 
             }).ToList();
