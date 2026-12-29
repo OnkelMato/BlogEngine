@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
@@ -74,6 +75,24 @@ public sealed class ImagePageTests
         _settings.AllowAdministration = false;
         page.OnGet().Should().BeOfType<RedirectToPageResult>();
         (await page.OnPostAsync()).Should().BeOfType<RedirectToPageResult>();
+    }
+
+    [Test]
+    public async Task CreatePage_UploadsImageWithContentAndMetadata()
+    {
+        using var stream = new MemoryStream([4, 5, 6]);
+        var file = new FormFile(stream, 0, stream.Length, "File", "new.png") { Headers = new HeaderDictionary(), ContentType = "image/png" };
+        var page = new CreateModel(_edit, _monitor);
+        page.PostImage.Name = "new.png";
+        page.PostImage.AltText = "Example";
+        page.PostImage.IsPublished = true;
+        page.PostImage.File = file;
+        (await page.OnPostAsync()).Should().BeOfType<RedirectToPageResult>();
+        var image = _read.GetAllImages().Should().ContainSingle(x => x.Name == "new.png").Subject;
+        image.Image.Should().Equal(4, 5, 6);
+        image.ContentType.Should().Be("image/png");
+        image.AltText.Should().Be("Example");
+        image.IsPublished.Should().BeTrue();
     }
 
     [Test]

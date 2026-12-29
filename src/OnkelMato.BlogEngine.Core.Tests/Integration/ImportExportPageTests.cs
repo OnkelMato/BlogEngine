@@ -127,4 +127,45 @@ public sealed class ImportExportPageTests
         _db.ChangeTracker.Clear();
         _read.Blog()!.Title.Should().Be("Imported");
     }
+
+    [Test]
+    public async Task Export_ReportsMissingCertificatesAndUnknownExportTypes()
+    {
+        var page = Export();
+        page.FormType = "jwt";
+        page.SelectedCertificate = -1;
+        (await page.OnPostAsync()).Should().BeOfType<PageResult>();
+        page.ModelState[nameof(page.SelectedCertificate)]!.Errors.Should().ContainSingle();
+        page.ModelState.Clear();
+        page.FormType = "sync";
+        _settings.EnableSyncToRemote = true;
+        page.SelectedCertificateRemote = -1;
+        (await page.OnPostAsync()).Should().BeOfType<PageResult>();
+        page.ModelState[nameof(page.SelectedCertificateRemote)]!.Errors.Should().ContainSingle();
+        page.ModelState.Clear();
+        _settings.JwtPrivateCertificates = ["unused"];
+        page.SelectedCertificateRemote = 0;
+        page.RemoteSyncUrl = null;
+        (await page.OnPostAsync()).Should().BeOfType<PageResult>();
+        page.ModelState[nameof(page.RemoteSyncUrl)]!.Errors.Should().ContainSingle();
+        page.FormType = "unknown";
+        (await page.OnPostAsync()).Should().BeOfType<PageResult>();
+        page.TempData["StatusMessage"].Should().Be("No valid export type selected.");
+    }
+
+    [Test]
+    public async Task ImportJsonFile_ImportsDocumentAndRejectsMalformedJson()
+    {
+        var page = Import();
+        page.FormType = "jsonFile";
+        using var badStream = new MemoryStream(Encoding.UTF8.GetBytes("{"));
+        page.JsonDocumentFile = new FormFile(badStream, 0, badStream.Length, "file", "bad.json");
+        (await page.OnPostAsync()).Should().BeOfType<PageResult>();
+        page.TempData["StatusMessage"].Should().BeOfType<string>().Which.Should().Contain("Cannot deserialize");
+        using var goodStream = new MemoryStream(Encoding.UTF8.GetBytes("{\"Title\":\"File import\",\"IsFullExport\":true}"));
+        page.JsonDocumentFile = new FormFile(goodStream, 0, goodStream.Length, "file", "good.json");
+        (await page.OnPostAsync()).Should().BeOfType<RedirectResult>();
+        _db.ChangeTracker.Clear();
+        _read.Blog()!.Title.Should().Be("File import");
+    }
 }

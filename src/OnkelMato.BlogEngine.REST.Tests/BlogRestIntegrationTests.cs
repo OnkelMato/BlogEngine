@@ -105,4 +105,25 @@ public sealed class BlogRestIntegrationTests
         request.Document = "null";
         (await _controller.Import(_blog, request)).Should().BeOfType<BadRequestObjectResult>();
     }
+
+    [Test]
+    public async Task BlogListAndNavigation_ReturnOnlyEnabledPublicContent()
+    {
+        var management = new BlogEngineMgmtRepository(_db, new OnkelMato.BlogEngine.Core.Service.StaticBlogIdProvider(_blog));
+        var options = Substitute.For<IOptionsMonitor<BlogConfiguration>>();
+        options.CurrentValue.Returns(_settings);
+        var list = new BlogListController(management, options);
+        list.GetBlogs().Should().BeOfType<OkObjectResult>().Which.Value.Should().BeAssignableTo<IEnumerable<BlogListController.BlogSummary>>().Which.Should().ContainSingle().Which.Title.Should().Be("Test");
+        _settings.EnableRestEndpoints = false;
+        list.GetBlogs().Should().BeOfType<NotFoundResult>();
+        _settings.EnableRestEndpoints = true;
+        await _controller.CreatePost(_blog, new PostWriteRequest { Title = "Menu", MdPreview = "x", ShowState = ShowState.BlogAndMenu, PostTags = ["Tag", "tag"] });
+        await _controller.CreatePost(_blog, new PostWriteRequest { Title = "Footer", MdPreview = "x", ShowState = ShowState.BlogAndFooter, PostTags = ["Other"] });
+        await _controller.CreatePost(_blog, new PostWriteRequest { Title = "Draft", MdPreview = "x", ShowState = ShowState.None, PostTags = ["Hidden"] });
+        (await _controller.GetTags(_blog)).Should().BeOfType<OkObjectResult>().Which.Value.Should().BeAssignableTo<IEnumerable<string>>().Which.Should().BeEquivalentTo("Tag", "Other");
+        _controller.GetMenuPosts(_blog).Should().BeOfType<OkObjectResult>().Which.Value.Should().BeAssignableTo<IEnumerable<PostResponse>>().Which.Should().ContainSingle().Which.Title.Should().Be("Menu");
+        _controller.GetFooterPosts(_blog).Should().BeOfType<OkObjectResult>().Which.Value.Should().BeAssignableTo<IEnumerable<PostResponse>>().Which.Should().ContainSingle().Which.Title.Should().Be("Footer");
+        (await _controller.GetAllPosts(_blog)).Should().BeOfType<OkObjectResult>();
+        (await _controller.Export(_blog)).Should().BeOfType<OkObjectResult>();
+    }
 }
