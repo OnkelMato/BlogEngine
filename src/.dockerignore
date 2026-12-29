@@ -18,6 +18,14 @@
 **/node_modules
 **/npm-debug.log
 **/obj
+**/*Tests/**
+**/TestResults/**
+**/coverage.*
+**/*.trx
+**/demo.key
+**/demo.crt
+**/Release/**
+OnkelMato.BlogEngine.Signing/**
 **/secrets.dev.yaml
 **/values.dev.yaml
 **/appsettings.Development.json

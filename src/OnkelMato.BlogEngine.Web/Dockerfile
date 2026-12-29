@@ -1,7 +1,7 @@
 # See https://aka.ms/customizecontainer to learn how to customize your debug container and how Visual Studio uses this Dockerfile to build your images for faster debugging.
 
 # This stage is used when running from VS in fast mode (Default for Debug configuration)
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:482bca7e7729e4a3231f67968b91a9ae167943e8d9f1c9b3e8f4ec0216c3afeb AS base
 USER $APP_UID
 WORKDIR /app
 EXPOSE 80
@@ -10,31 +10,37 @@ EXPOSE 8080
 EXPOSE 8081
 
 # This stage is used to build the service project
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:20ea3ff66cb468380b277c332b64cf816a385e44179a11f43fbd9385de4b0f60 AS build
 ARG BUILD_CONFIGURATION=Release
+ARG VERSION=0.0.0
 WORKDIR /src
 COPY ["OnkelMato.BlogEngine.Web/OnkelMato.BlogEngine.Web.csproj", "OnkelMato.BlogEngine.Web/"]
-RUN dotnet restore "./OnkelMato.BlogEngine.Web/OnkelMato.BlogEngine.Web.csproj"
+COPY ["OnkelMato.BlogEngine/OnkelMato.BlogEngine.csproj", "OnkelMato.BlogEngine/"]
+COPY ["OnkelMato.BlogEngine.Core/OnkelMato.BlogEngine.Core.csproj", "OnkelMato.BlogEngine.Core/"]
+COPY ["OnkelMato.BlogEngine.MCP/OnkelMato.BlogEngine.MCP.csproj", "OnkelMato.BlogEngine.MCP/"]
+COPY ["OnkelMato.BlogEngine.REST/OnkelMato.BlogEngine.REST.csproj", "OnkelMato.BlogEngine.REST/"]
+RUN dotnet restore "./OnkelMato.BlogEngine.Web/OnkelMato.BlogEngine.Web.csproj" -p:NuGetAudit=true -p:NuGetAuditMode=all -p:WarningsAsErrors=NU1900%3BNU1903%3BNU1904%3BNU1905
 COPY . .
 WORKDIR "/src/OnkelMato.BlogEngine.Web"
 ENV GITVERSION_DISABLED=true
-RUN dotnet build "./OnkelMato.BlogEngine.Web.csproj" -c $BUILD_CONFIGURATION -o /app/build
+RUN dotnet build "./OnkelMato.BlogEngine.Web.csproj" -c $BUILD_CONFIGURATION -o /app/build /p:Version=$VERSION
 
 # This stage is used to publish the service project to be copied to the final stage
 FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
-RUN dotnet publish "./OnkelMato.BlogEngine.Web.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
+ARG VERSION=0.0.0
+RUN dotnet publish "./OnkelMato.BlogEngine.Web.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false /p:Version=$VERSION
 
 # This stage is used in production or when running from VS in regular mode (Default when not using the Debug configuration)
 FROM base AS final
 USER 0
-RUN apt update && apt install -y vim curl
-RUN mkdir /data
-RUN mkdir /data/keys
-RUN chown -R $APP_UID:$APP_UID /data
-RUN chmod -R 777 /data
+RUN mkdir -p /data/keys && chown -R $APP_UID:$APP_UID /data
 
 USER $APP_UID
 WORKDIR /app
 COPY --from=publish /app/publish .
+ARG CI_COMMIT_SHA=unknown
+ARG VERSION=0.0.0
+LABEL org.opencontainers.image.revision=$CI_COMMIT_SHA
+LABEL org.opencontainers.image.version=$VERSION
 ENTRYPOINT ["dotnet", "OnkelMato.BlogEngine.Web.dll"]
