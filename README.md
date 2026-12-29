@@ -15,10 +15,28 @@ ASP.NET Core blog engine with Razor Pages, SQLite or SQL Server storage, an opti
 
 ## Run locally
 
-Requires the .NET 10 SDK. From the repository root:
+Requires the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0). `global.json` selects a stable .NET 11 SDK (11.0.100 or later in the 11.0 release). From the repository root:
 
 ```sh
 dotnet run --project src/OnkelMato.BlogEngine.Web
+```
+
+Build and test the full solution with:
+
+```sh
+dotnet restore src/OnkelMato.BlogEngine.sln
+dotnet build src/OnkelMato.BlogEngine.sln --configuration Release --no-restore
+dotnet test src/OnkelMato.BlogEngine.sln --configuration Release --no-build --no-restore
+```
+
+Entity Framework Core and the local `dotnet-ef` tool use version 11.0.1. To use the migration tool, run `dotnet tool restore` from `src/OnkelMato.BlogEngine.Web`, then invoke `dotnet ef` from that directory.
+
+For example, generate SQL for the existing SQLite migrations without applying them:
+
+```sh
+cd src/OnkelMato.BlogEngine.Web
+dotnet tool restore
+dotnet ef migrations script --project ../OnkelMato.BlogEngine.Core --context SqliteBlogEngineContext
 ```
 
 The Web project uses SQLite by default and creates its database through migrations. The Development settings enable administration and import/export features; use this only on a trusted local machine.

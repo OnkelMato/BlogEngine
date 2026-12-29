@@ -66,6 +66,8 @@ flowchart TD
 
 The .NET job also enforces NuGet Audit during restore. The container job prepares and scans the release ZIP only on version-tag events. Publishing jobs download artifacts from their own run and never rebuild them. PRs stop after the CI gate.
 
+Both the CI validation job and the scheduled dependency audit install the .NET 11 SDK (`11.0.x`). All solution projects target `net11.0`; local SDK selection is defined by the root `global.json`. The Web Dockerfile uses digest-pinned .NET 11 SDK and ASP.NET Core 11 images with `src` as its build context.
+
 Give the CI gate a stable check name and require it in branch protection. Run it even when a dependency fails or is skipped, then explicitly inspect every required result, including event validation. Only the documented fork Sonar exclusion is acceptable; skipped tests, failed scanners, missing reports and cancelled builds must fail the gate. Avoid workflow path filters that leave required checks pending.
 
 ## Tests and SonarQube

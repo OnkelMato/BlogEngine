@@ -24,6 +24,10 @@
 		<PackageReference Include="HtmlSanitizer" Version="11.0.112" />
 		<PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
 		<PackageReference Include="Markdig" Version="0.44.0" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
 		<PackageReference Include="Microsoft.VisualStudio.Azure.Containers.Tools.Targets" Version="1.22.1">
 			<PrivateAssets>all</PrivateAssets>
 		</PackageReference>
