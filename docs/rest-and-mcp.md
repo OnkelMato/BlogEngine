@@ -81,7 +81,7 @@ Example create or update post body:
 
 `showState` uses the numeric values `0` None, `1` Blog, `2` Menu, `3` BlogAndMenu, `6` LinkAndMenu, `8` Footer, `9` BlogAndFooter, and `12` LinkAndFooter. A supplied `headerImageId` must refer to an image belonging to the same blog.
 
-Upload an image with form fields `File`, `Name`, optional `ContentType`, optional `AltText`, and `IsPublished`. Image metadata updates use JSON, for example:
+Upload an image with form fields `File`, `Name`, optional `ContentType`, optional `AltText`, and required `IsPublished`. Image metadata updates require an explicit `isPublished` boolean in JSON, for example:
 
 ```json
 {"name":"cover.jpg","altText":"Mountain view","isPublished":true}

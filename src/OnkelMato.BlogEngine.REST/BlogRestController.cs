@@ -3,7 +3,9 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.Extensions.Options;
 using OnkelMato.BlogEngine.Core.Configuration;
 using OnkelMato.BlogEngine.Core.Model;
@@ -347,7 +349,7 @@ public sealed class BlogRestController : ControllerBase
             Name = request.Name,
             ContentType = string.IsNullOrWhiteSpace(request.ContentType) ? request.File.ContentType : request.ContentType,
             AltText = request.AltText,
-            IsPublished = request.IsPublished
+            IsPublished = request.IsPublished.GetValueOrDefault()
         };
         var result = await EditRepository(blogId).AddImage(image);
         return result.IsFailure
@@ -575,7 +577,7 @@ public sealed class BlogRestController : ControllerBase
         /// <summary>Alternative text.</summary>
         [StringLength(512)] public string? AltText { get; set; }
         /// <summary>Whether the image is publicly available.</summary>
-        public bool IsPublished { get; set; }
+        [BindRequired, Required] public bool? IsPublished { get; set; }
     }
 
     /// <summary>Fields used to update image metadata.</summary>
@@ -586,7 +588,7 @@ public sealed class BlogRestController : ControllerBase
         /// <summary>Alternative text.</summary>
         [StringLength(512)] public string? AltText { get; set; }
         /// <summary>Whether the image is publicly available.</summary>
-        public bool IsPublished { get; set; }
+        [JsonRequired] public bool IsPublished { get; set; }
     }
 
     /// <summary>JSON document and optional detached signature for blog import.</summary>
