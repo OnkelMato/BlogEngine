@@ -56,6 +56,8 @@ The Compose file also sets `Blog__CreateBlogIfNotExist`, which is not a current 
 
 ## Build from source
 
+The build stage uses the .NET 11 SDK and the Web image runs on ASP.NET Core 11. Both base images are pinned to multi-platform manifest digests, including Linux `amd64` and `arm64`. A local .NET SDK is not required for Docker builds.
+
 The Dockerfile expects `src` as its build context:
 
 ```sh
@@ -64,6 +66,8 @@ docker build \
   -t onkelmatoblogengineweb:local \
   src
 ```
+
+Run the local image with the same configuration and volume options shown above, replacing `thomasley/onkelmatoblogengineweb:latest` with `onkelmatoblogengineweb:local`.
 
 ## Database configuration
 
