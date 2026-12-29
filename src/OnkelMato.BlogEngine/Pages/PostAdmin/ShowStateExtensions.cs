@@ -19,7 +19,7 @@ public static class ShowStateExtensions
             ShowState.Footer => ShowStateModel.Footer,
 
             ShowState.BlogAndMenu => ShowStateModel.BlogAndMenu,
-            ShowState.BlogAndFooter => ShowStateModel.Blog,
+            ShowState.BlogAndFooter => ShowStateModel.BlogAndFooter,
             ShowState.LinkAndMenu => ShowStateModel.LinkAndMenu,
             ShowState.LinkAndFooter => ShowStateModel.LinkAndFooter,
 

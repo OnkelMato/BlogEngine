@@ -1,0 +1,354 @@
+name: CI and publication
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v[0-9]*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    outputs:
+      kind: ${{ steps.event.outputs.kind }}
+      version: ${{ steps.event.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+      - id: event
+        name: Validate event and release tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            echo 'kind=pr' >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            echo 'kind=main' >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF" =~ ^refs/tags/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            git fetch --no-tags origin main
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
+              echo 'Release tag commit is not reachable from main.' >&2
+              exit 1
+            }
+            echo "kind=release" >> "$GITHUB_OUTPUT"
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          else
+            echo "Unsupported event/ref: $GITHUB_EVENT_NAME $GITHUB_REF" >&2
+            exit 1
+          fi
+
+  dotnet:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore with NuGet Audit
+        run: dotnet restore src/OnkelMato.BlogEngine.sln -p:NuGetAudit=true -p:NuGetAuditMode=all -p:WarningsAsErrors=NU1900%3BNU1903%3BNU1904%3BNU1905
+      - name: Install SonarScanner for .NET
+        if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+        run: dotnet tool install --global dotnet-sonarscanner --version 10.4.1
+      - name: Begin Sonar analysis
+        if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+        env:
+          SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SONAR_HOST_URL" || { echo 'SONAR_HOST_URL is not configured.' >&2; exit 1; }
+          test -n "$SONAR_PROJECT_KEY" || { echo 'SONAR_PROJECT_KEY is not configured.' >&2; exit 1; }
+          test -n "$SONAR_TOKEN" || { echo 'SONAR_TOKEN is not configured.' >&2; exit 1; }
+          args=("/k:$SONAR_PROJECT_KEY" "/d:sonar.host.url=$SONAR_HOST_URL" "/d:sonar.token=$SONAR_TOKEN" "/d:sonar.cs.opencover.reportsPaths=**/coverage.opencover.xml")
+          if [[ -n "$SONAR_ORGANIZATION" ]]; then args+=("/o:$SONAR_ORGANIZATION"); fi
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            args+=("/d:sonar.pullrequest.key=${{ github.event.pull_request.number }}" "/d:sonar.pullrequest.branch=${{ github.head_ref }}" "/d:sonar.pullrequest.base=${{ github.base_ref }}")
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            args+=("/d:sonar.branch.name=release/${GITHUB_REF_NAME#v}" '/d:sonar.newCode.referenceBranch=main')
+          else
+            args+=("/d:sonar.branch.name=main")
+          fi
+          dotnet sonarscanner begin "${args[@]}"
+      - name: Build Release
+        run: dotnet build src/OnkelMato.BlogEngine.sln --configuration Release --no-restore -p:ContinuousIntegrationBuild=true -p:DebugType=portable -p:DebugSymbols=true -p:Version='${{ needs.validate.outputs.version || '0.0.0' }}'
+      - name: Test solution and collect coverage
+        run: dotnet test src/OnkelMato.BlogEngine.sln --configuration Release --no-build --no-restore --logger trx --collect 'XPlat Code Coverage' --results-directory TestResults -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover,cobertura
+      - name: Require coverage from all test projects
+        id: coverage
+        shell: bash
+        run: |
+          set -euo pipefail
+          cobertura_reports="$(find TestResults -type f -name coverage.cobertura.xml | sort)"
+          cobertura_count="$(printf '%s\n' "$cobertura_reports" | wc -l | tr -d ' ')"
+          opencover_count="$(find TestResults -type f -name coverage.opencover.xml | wc -l | tr -d ' ')"
+          test "$cobertura_count" -ge 5
+          test "$opencover_count" -ge 5
+          mkdir -p coverage-summary
+          coverage_files=''
+          index=0
+          while IFS= read -r report; do
+            index=$((index + 1))
+            target="coverage-summary/coverage-$index.cobertura.xml"
+            cp "$report" "$target"
+            coverage_files+="${coverage_files:+,}$target"
+          done <<< "$cobertura_reports"
+          echo "files=$coverage_files" >> "$GITHUB_OUTPUT"
+      - name: Add coverage summary
+        if: always() && steps.coverage.outcome == 'success'
+        uses: irongut/CodeCoverageSummary@51cc3a756ddcd398d447c044c02cb6aa83fdae95 # v1.3.0
+        with:
+          filename: ${{ steps.coverage.outputs.files }}
+          badge: false
+          fail_below_min: false
+          format: markdown
+          output: both
+      - name: End Sonar analysis
+        if: success() && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: dotnet sonarscanner end /d:sonar.token="$SONAR_TOKEN"
+      - name: Publish web application ZIP
+        if: needs.validate.outputs.kind == 'release'
+        run: |
+          dotnet publish src/OnkelMato.BlogEngine.Web/OnkelMato.BlogEngine.Web.csproj -c Release --no-restore --no-build -o artifacts/publish /p:UseAppHost=false /p:Version=${{ needs.validate.outputs.version }} /p:ContinuousIntegrationBuild=true
+          rm -f artifacts/publish/appsettings.Development.json
+          docker run --rm -v "$PWD:/repo" aquasec/trivy:0.77.0 fs --exit-code 1 --severity HIGH,CRITICAL --format json --output /repo/artifacts/trivy-release-package.json /repo/artifacts/publish
+          (cd artifacts/publish && zip -qr "../OnkelMatoBlogEngine_${{ needs.validate.outputs.version }}.zip" .)
+      - name: Upload reports and release package
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dotnet-reports-${{ github.run_id }}
+          path: |
+            TestResults/**/*.trx
+            TestResults/**/coverage.cobertura.xml
+            TestResults/**/coverage.opencover.xml
+            artifacts/OnkelMatoBlogEngine_*.zip
+            artifacts/trivy-release-package.json
+          if-no-files-found: warn
+
+  javascript:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+      - name: Test Markdown editor
+        run: node --test src/OnkelMato.BlogEngine.Web/wwwroot/js/markdown-editor.test.cjs
+
+  source-security:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+      - name: Scan tracked source for secrets
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 detect --source=/repo --no-banner --redact --report-format json --report-path /repo/gitleaks-results.json
+      - name: Scan Docker and repository configuration
+        if: always()
+        run: docker run --rm -v "$PWD:/repo" aquasec/trivy:0.77.0 config --exit-code 1 --severity HIGH,CRITICAL --format json --output /repo/trivy-config.json /repo
+      - name: Upload source scan reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: source-security-reports-${{ github.run_id }}
+          path: |
+            gitleaks-results.json
+            trivy-config.json
+          if-no-files-found: warn
+
+  container:
+    needs: [validate, dotnet, javascript, source-security]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+      - name: Record checked-out revision
+        id: revision
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Set build platforms
+        id: platforms
+        shell: bash
+        run: |
+          if [[ "${{ needs.validate.outputs.kind }}" == pr ]]; then
+            echo 'value=linux/amd64' >> "$GITHUB_OUTPUT"
+          else
+            echo 'value=linux/amd64,linux/arm64' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Build OCI image artifact
+        id: oci
+        run: docker buildx build --platform '${{ steps.platforms.outputs.value }}' --provenance=false --sbom=true --output type=oci,dest=blogengine.oci.tar --tag 'onkelmato-blogengine:${{ steps.revision.outputs.sha }}' --build-arg BUILD_CONFIGURATION=Release --build-arg VERSION='${{ needs.validate.outputs.version || '0.0.0' }}' --build-arg CI_COMMIT_SHA='${{ steps.revision.outputs.sha }}' --file src/OnkelMato.BlogEngine.Web/Dockerfile src
+      - name: Prepare amd64 Docker archive
+        id: amd64_archive
+        if: always() && steps.oci.outcome == 'success'
+        run: docker run --rm -v "$PWD:/work" quay.io/skopeo/stable:v1.25.1-immutable --override-os linux --override-arch amd64 copy oci-archive:/work/blogengine.oci.tar "docker-archive:/work/blogengine-amd64.tar:docker.io/library/onkelmato-blogengine:${{ steps.revision.outputs.sha }}"
+      - name: Load amd64 image into Docker
+        id: amd64_load
+        if: always() && steps.amd64_archive.outcome == 'success'
+        run: docker load --input blogengine-amd64.tar
+      - name: Scan amd64 image
+        if: always() && steps.amd64_archive.outcome == 'success'
+        run: docker run --rm -v "$PWD:/work" aquasec/trivy:0.77.0 image --input /work/blogengine-amd64.tar --exit-code 1 --severity HIGH,CRITICAL --format json --output /work/trivy-amd64.json
+      - name: Generate amd64 SBOM
+        if: always() && steps.amd64_archive.outcome == 'success'
+        run: docker run --rm -v "$PWD:/work" aquasec/trivy:0.77.0 image --input /work/blogengine-amd64.tar --format spdx-json --output /work/sbom-amd64.spdx.json
+      - name: Prepare arm64 Docker archive
+        id: arm64_archive
+        if: always() && steps.oci.outcome == 'success' && needs.validate.outputs.kind != 'pr'
+        run: docker run --rm -v "$PWD:/work" quay.io/skopeo/stable:v1.25.1-immutable --override-os linux --override-arch arm64 copy oci-archive:/work/blogengine.oci.tar "docker-archive:/work/blogengine-arm64.tar:docker.io/library/onkelmato-blogengine:${{ steps.revision.outputs.sha }}"
+      - name: Load arm64 image into Docker
+        id: arm64_load
+        if: always() && steps.arm64_archive.outcome == 'success'
+        run: docker load --input blogengine-arm64.tar
+      - name: Scan arm64 image
+        if: always() && steps.arm64_archive.outcome == 'success'
+        run: docker run --rm -v "$PWD:/work" aquasec/trivy:0.77.0 image --input /work/blogengine-arm64.tar --exit-code 1 --severity HIGH,CRITICAL --format json --output /work/trivy-arm64.json
+      - name: Generate arm64 SBOM
+        if: always() && steps.arm64_archive.outcome == 'success'
+        run: docker run --rm -v "$PWD:/work" aquasec/trivy:0.77.0 image --input /work/blogengine-arm64.tar --format spdx-json --output /work/sbom-arm64.spdx.json
+      - name: Smoke test amd64 image
+        if: success() && steps.amd64_load.outcome == 'success'
+        run: |
+          docker volume create blogengine-smoke-data >/dev/null
+          docker run -d --name blogengine-smoke -p 8080:8080 -v blogengine-smoke-data:/data "docker.io/library/onkelmato-blogengine:${{ steps.revision.outputs.sha }}"
+          trap 'docker logs blogengine-smoke || true; docker rm -f blogengine-smoke || true; docker volume rm -f blogengine-smoke-data || true' EXIT
+          for attempt in $(seq 1 30); do
+            code="$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/ || true)"
+            if [[ "$code" =~ ^[23][0-9][0-9]$ ]]; then exit 0; fi
+            sleep 2
+          done
+          echo 'Web container failed its HTTP startup smoke test.' >&2
+          exit 1
+      - name: Upload scanned OCI image and SBOMs
+        if: always() && steps.oci.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: scanned-container-${{ github.run_id }}
+          path: |
+            blogengine.oci.tar
+            sbom-*.spdx.json
+            trivy-*.json
+          if-no-files-found: error
+          compression-level: 0
+
+  ci-gate:
+    if: always()
+    needs: [validate, dotnet, javascript, source-security, container]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every applicable check
+        env:
+          VALIDATE: ${{ needs.validate.result }}
+          DOTNET: ${{ needs.dotnet.result }}
+          JAVASCRIPT: ${{ needs.javascript.result }}
+          SECURITY: ${{ needs.source-security.result }}
+          CONTAINER: ${{ needs.container.result }}
+        run: |
+          test "$VALIDATE" = success
+          test "$DOTNET" = success
+          test "$JAVASCRIPT" = success
+          test "$SECURITY" = success
+          test "$CONTAINER" = success
+
+  publish:
+    if: needs.ci-gate.result == 'success' && needs.validate.outputs.kind != 'pr'
+    needs: [validate, ci-gate]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-${{ needs.validate.outputs.kind }}-${{ needs.validate.outputs.version || 'latest' }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: scanned-container-${{ github.run_id }}
+      - name: Verify freshness and tag immutability
+        id: freshness
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ needs.validate.outputs.kind }}" == main ]]; then
+            git fetch origin main
+            if [[ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]]; then
+              echo 'publish=false' >> "$GITHUB_OUTPUT"
+              echo 'A newer main commit exists; skipping stale latest publication.'
+              exit 0
+            fi
+          else
+            git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
+            [[ "$(git rev-parse "refs/tags/${GITHUB_REF_NAME}^{commit}")" == "$GITHUB_SHA" ]] || { echo 'Release tag moved after validation.' >&2; exit 1; }
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          fi
+          echo 'publish=true' >> "$GITHUB_OUTPUT"
+      - name: Publish scanned OCI artifact
+        if: steps.freshness.outputs.publish == 'true'
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          VERSION: ${{ needs.validate.outputs.version }}
+          KIND: ${{ needs.validate.outputs.kind }}
+        run: |
+          set -euo pipefail
+          test -n "$DOCKERHUB_USERNAME" || { echo 'DOCKERHUB_USERNAME variable is missing.' >&2; exit 1; }
+          test -n "$DOCKERHUB_TOKEN" || { echo 'DOCKERHUB_TOKEN secret is missing.' >&2; exit 1; }
+          if [[ "$KIND" == main ]]; then tag=latest; else tag="$VERSION"; fi
+          target="docker://docker.io/${DOCKERHUB_USERNAME}/onkelmatoblogengineweb:${tag}"
+          if [[ "$KIND" == release ]]; then
+            local_digest="$(docker run --rm -v "$PWD:/work" quay.io/skopeo/stable:v1.25.1-immutable inspect --raw oci-archive:/work/blogengine.oci.tar | sha256sum | awk '{print $1}')"
+            if remote_digest="$(docker run --rm quay.io/skopeo/stable:v1.25.1-immutable inspect --creds "${DOCKERHUB_USERNAME}:${DOCKERHUB_TOKEN}" --raw "$target" 2>/dev/null | sha256sum | awk '{print $1}')" && [[ -n "$remote_digest" ]]; then
+              [[ "$remote_digest" == "$local_digest" ]] || { echo 'This version tag already points to different image contents.' >&2; exit 1; }
+              echo "$local_digest" > published-image-digest.txt
+              echo 'Identical release image already exists; skipping the image copy.'
+              exit 0
+            fi
+          fi
+          docker run --rm -v "$PWD:/work" quay.io/skopeo/stable:v1.25.1-immutable copy --all --preserve-digests --dest-creds "${DOCKERHUB_USERNAME}:${DOCKERHUB_TOKEN}" --digestfile=/work/published-image-digest.txt oci-archive:/work/blogengine.oci.tar "$target"
+      - name: Download release package
+        if: steps.freshness.outputs.publish == 'true' && needs.validate.outputs.kind == 'release'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: dotnet-reports-${{ github.run_id }}
+          path: release-artifacts
+      - name: Create GitHub release
+        if: steps.freshness.outputs.publish == 'true' && needs.validate.outputs.kind == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          zip="release-artifacts/artifacts/OnkelMatoBlogEngine_${VERSION}.zip"
+          sha256sum "$zip" > "${zip}.sha256"
+          gh release create "v${VERSION}" "$zip" "${zip}.sha256" sbom-amd64.spdx.json sbom-arm64.spdx.json trivy-amd64.json trivy-arm64.json release-artifacts/artifacts/trivy-release-package.json published-image-digest.txt --verify-tag --generate-notes
