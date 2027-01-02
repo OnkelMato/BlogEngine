@@ -11,18 +11,21 @@ namespace OnkelMato.BlogEngine.Pages.PostAdmin;
 public class CreateModel : PageModel
 {
     private readonly BlogEngineReadRepository _readRepository;
-    private readonly BlogEngineEditRepository _editRepository;
+    private readonly PostWriter _postWriter;
+    private readonly IBlogIdProvider _blogId;
     private readonly IOptionsMonitor<BlogConfiguration> _postsConfiguration;
     private readonly IMarkdownHtmlRenderer _markdownHtmlRenderer;
 
     public CreateModel(
         BlogEngineReadRepository readRepository,
-        BlogEngineEditRepository editRepository,
+        PostWriter postWriter,
+        IBlogIdProvider blogId,
         IOptionsMonitor<BlogConfiguration> blogConfiguration,
         IMarkdownHtmlRenderer markdownHtmlRenderer)
     {
         _readRepository = readRepository ?? throw new ArgumentNullException(nameof(readRepository));
-        _editRepository = editRepository ?? throw new ArgumentNullException(nameof(editRepository));
+        _postWriter = postWriter;
+        _blogId = blogId;
         _postsConfiguration = blogConfiguration ?? throw new ArgumentNullException(nameof(blogConfiguration));
         _markdownHtmlRenderer = markdownHtmlRenderer ?? throw new ArgumentNullException(nameof(markdownHtmlRenderer));
 
@@ -61,21 +64,11 @@ public class CreateModel : PageModel
         if (!ModelState.IsValid)
             return await EditorPageAsync();
 
-        var postHeaderImage = Post.HasHeaderImage ? await _readRepository.PostImageAsync(Post.HeaderImage!.Value) : null;
-        if (Post.HasHeaderImage && postHeaderImage is null)
+        var result = await _postWriter.CreateAsync(_blogId.Id, Post.ToWriteInput());
+        if (result.Status != PostWriteStatus.Saved)
         {
-            ModelState.AddModelError("Post.HeaderImage", $"Cannot find header image {Post.HeaderImage} in images");
-            return await EditorPageAsync();
-        }
-
-        var tags = Post.Tags?.Split(',').Select(x => x.Trim()).ToArray() ?? [];
-        var post = Post.FromModel(postHeaderImage, tags);
-
-        var result = await _editRepository.AddPost(post);
-
-        if (result.IsFailure)
-        {
-            ModelState.AddModelError(string.Empty, result.ErrorMessage!);
+            var field = result.Status == PostWriteStatus.InvalidHeaderImage ? "Post.HeaderImage" : string.Empty;
+            ModelState.AddModelError(field, result.Message!);
             return await EditorPageAsync();
         }
 

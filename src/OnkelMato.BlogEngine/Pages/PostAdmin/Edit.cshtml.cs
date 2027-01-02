@@ -10,13 +10,13 @@ namespace OnkelMato.BlogEngine.Pages.PostAdmin;
 
 public class EditModel(
     BlogEngineReadRepository readRepository,
-    BlogEngineEditRepository editRepository,
+    PostWriter postWriter,
+    IBlogIdProvider blogId,
     IOptionsMonitor<BlogConfiguration> postsConfiguration,
     IMarkdownHtmlRenderer markdownHtmlRenderer)
     : PageModel
 {
     private readonly BlogEngineReadRepository _readRepository = readRepository ?? throw new ArgumentNullException(nameof(readRepository));
-    private readonly BlogEngineEditRepository _editRepository = editRepository ?? throw new ArgumentNullException(nameof(editRepository));
     private readonly IOptionsMonitor<BlogConfiguration> _postsConfiguration = postsConfiguration ?? throw new ArgumentNullException(nameof(postsConfiguration));
     private readonly IMarkdownHtmlRenderer _markdownHtmlRenderer = markdownHtmlRenderer ?? throw new ArgumentNullException(nameof(markdownHtmlRenderer));
 
@@ -69,17 +69,16 @@ public class EditModel(
             return await EditorPageAsync();
         }
 
-        var postHeaderImage = Post.HasHeaderImage ? (await _readRepository.PostImageAsync(Post.HeaderImage!.Value)) : null;
+        var result = await postWriter.UpdateAsync(blogId.Id, Post.UniqueId, Post.ToWriteInput());
+        if (result.Status == PostWriteStatus.NotFound)
+            return NotFound();
 
-        if (Post.HeaderImage != null && postHeaderImage is null)
+        if (result.Status != PostWriteStatus.Saved)
         {
-            ModelState.AddModelError("Post.HeaderImage", $"Cannot find header image {Post.HeaderImage} in images");
-            TempData["ErrorMessage"] = $"Cannot find header image {Post.HeaderImage} in images";
+            var field = result.Status == PostWriteStatus.InvalidHeaderImage ? "Post.HeaderImage" : string.Empty;
+            ModelState.AddModelError(field, result.Message!);
             return await EditorPageAsync();
         }
-
-        var tags = Post.Tags?.Split(',').Select(x => x.Trim()).ToArray() ?? [];
-        await _editRepository.UpdatePost(Post.FromModel(postHeaderImage, tags));
 
         return RedirectToPage("./Index");
     }

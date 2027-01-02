@@ -57,6 +57,7 @@ public static class RegistrationExtensions
         builder.Services.AddScoped<BlogEngineMgmtRepository>(); // scoped because DbContext (dependency) is scoped
         builder.Services.AddScoped<BlogEngineImportExportRepository>(); // scoped because DbContext (dependency) is scoped
         builder.Services.AddScoped<IBlogEngineRepositoryFactory, BlogEngineRepositoryFactory>();
+        builder.Services.AddScoped<PostWriter>();
 
         // by using a middleware which is only enabled when configured, it cannot be used accidentally
         if (useBlogSelectorMiddleware)

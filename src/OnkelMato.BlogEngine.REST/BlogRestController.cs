@@ -11,6 +11,7 @@ using OnkelMato.BlogEngine.Core.Configuration;
 using OnkelMato.BlogEngine.Core.Model;
 using OnkelMato.BlogEngine.Core.Repository;
 using OnkelMato.BlogEngine.Core.Repository.Model;
+using OnkelMato.BlogEngine.Core.Service;
 
 namespace OnkelMato.BlogEngine.REST;
 
@@ -147,34 +148,21 @@ public sealed class BlogRestController : ControllerBase
     /// <remarks>Requires administration. A supplied header image must belong to this blog.</remarks>
     /// <param name="blogId">The unique ID of the blog.</param>
     /// <param name="request">The post content, visibility, publication date, order, optional header image, and tags.</param>
+    /// <param name="postWriter">The shared post-writing service.</param>
     /// <response code="201">Returns the created post.</response>
     /// <response code="400">The show state is invalid, or the header image does not belong to this blog.</response>
     /// <response code="403">Administration is disabled.</response>
     /// <response code="404">REST is disabled, or the blog does not exist.</response>
     /// <response code="409">The post could not be created due to a repository conflict.</response>
     [HttpPost("posts")]
-    public async Task<IActionResult> CreatePost(Guid blogId, [FromBody] PostWriteRequest request)
+    public async Task<IActionResult> CreatePost(Guid blogId, [FromBody] PostWriteRequest request, [FromServices] PostWriter postWriter)
     {
         var guard = GuardAdmin(blogId);
         if (guard != null) return guard;
-        if (!Enum.IsDefined(request.ShowState)) return BadRequest("Invalid showState.");
+        var result = await postWriter.CreateAsync(blogId, ToPostWriteInput(request));
+        if (result.Post is not { } post)
+            return PostWriteError(result);
 
-        var headerImage = await ResolveHeaderImage(blogId, request.HeaderImageId);
-        if (request.HeaderImageId.HasValue && headerImage == null) return BadRequest("headerImageId does not belong to this blog.");
-
-        var post = new Post
-        {
-            Title = request.Title,
-            MdPreview = request.MdPreview,
-            MdContent = request.MdContent,
-            ShowState = request.ShowState,
-            PublishedAt = request.PublishedAt,
-            Order = request.Order,
-            HeaderImage = headerImage,
-            PostTags = (request.PostTags ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
-        };
-        var result = await EditRepository(blogId).AddPost(post);
-        if (result.IsFailure) return Conflict(result.ErrorMessage);
         return CreatedAtAction(nameof(GetAdminPost), new { blogId, postId = post.UniqueId }, ToResponse(post));
     }
 
@@ -219,29 +207,12 @@ public sealed class BlogRestController : ControllerBase
     /// <response code="404">REST is disabled, or the blog or post does not exist.</response>
     /// <response code="409">The post could not be updated due to a repository conflict.</response>
     [HttpPut("posts/{postId:guid}")]
-    public async Task<IActionResult> UpdatePost(Guid blogId, Guid postId, [FromBody] PostWriteRequest request)
+    public async Task<IActionResult> UpdatePost(Guid blogId, Guid postId, [FromBody] PostWriteRequest request, [FromServices] PostWriter postWriter)
     {
         var guard = GuardAdmin(blogId);
         if (guard != null) return guard;
-        if (!Enum.IsDefined(request.ShowState)) return BadRequest("Invalid showState.");
-
-        var readRepository = ReadRepository(blogId);
-        var existing = await readRepository.PostAsync(postId);
-        if (existing == null) return NotFound();
-        var headerImage = await ResolveHeaderImage(blogId, request.HeaderImageId);
-        if (request.HeaderImageId.HasValue && headerImage == null) return BadRequest("headerImageId does not belong to this blog.");
-
-        existing.Title = request.Title;
-        existing.MdPreview = request.MdPreview;
-        existing.MdContent = request.MdContent;
-        existing.ShowState = request.ShowState;
-        existing.PublishedAt = request.PublishedAt;
-        existing.Order = request.Order;
-        existing.HeaderImage = headerImage;
-        existing.PostTags = (request.PostTags ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-
-        var result = await EditRepository(blogId).UpdatePost(existing);
-        return result.IsFailure ? Conflict(result.ErrorMessage) : Ok(ToResponse(existing));
+        var result = await postWriter.UpdateAsync(blogId, postId, ToPostWriteInput(request));
+        return result.Post is { } post ? Ok(ToResponse(post)) : PostWriteError(result);
     }
 
     /// <summary>Deletes a post.</summary>
@@ -472,8 +443,16 @@ public sealed class BlogRestController : ControllerBase
     private BlogEngineEditRepository EditRepository(Guid blogId) => _repositories.Edit(blogId);
     private BlogEngineImportExportRepository ImportRepository(Guid blogId) => _repositories.ImportExport(blogId);
 
-    private async Task<PostImage?> ResolveHeaderImage(Guid blogId, Guid? imageId) =>
-        imageId.HasValue ? await ReadRepository(blogId).PostImageAsync(imageId.Value) : null;
+    private static PostWriteInput ToPostWriteInput(PostWriteRequest request) =>
+        new(request.Title, request.MdPreview, request.MdContent, request.ShowState,
+            request.PublishedAt, request.Order, request.HeaderImageId, request.PostTags);
+
+    private IActionResult PostWriteError(PostWriteResult result) => result.Status switch
+    {
+        PostWriteStatus.NotFound => NotFound(),
+        PostWriteStatus.Conflict => Conflict(result.Message),
+        _ => BadRequest(result.Message)
+    };
 
     private static bool IsPublicPost(Post post) => post.ShowState is ShowState.Blog or ShowState.BlogAndMenu or ShowState.BlogAndFooter;
 

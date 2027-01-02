@@ -1,3 +1,5 @@
+using Microsoft.Data.SqlClient;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using OnkelMato.BlogEngine.Core.Database;
 using OnkelMato.BlogEngine.Core.Database.Entity;
@@ -138,12 +140,15 @@ public class BlogEngineEditRepository
         var dbPost = await _context.Posts
             .Include(x=> x.HeaderImage)
             .Include(x => x.PostTags)
-            .SingleAsync(m => m.UniqueId == post.UniqueId && m.Blog == _lazyBlog.Value);
+            .SingleOrDefaultAsync(m => m.UniqueId == post.UniqueId && m.Blog == _lazyBlog.Value);
+        if (dbPost is null)
+            return RepositoryResult<Post>.Failure($"Post {post.UniqueId} no longer exists.");
 
         var dbImage = post.HeaderImage != null
             ? await _context.PostImages.SingleOrDefaultAsync(m => m.UniqueId == post.HeaderImage.UniqueId && m.Blog == _lazyBlog.Value)
             : null;
-        // make more validations! dbImage == null is a problem
+        if (post.HeaderImage is not null && dbImage is null)
+            return RepositoryResult<Post>.Failure("The header image no longer exists.");
 
         dbPost.MdContent = post.MdContent;
         dbPost.Title = post.Title;
@@ -169,9 +174,9 @@ public class BlogEngineEditRepository
         {
             await _context.SaveChangesAsync();
         }
-        catch (DbException e)
+        catch (DbUpdateException exception) when (IsDuplicateTitle(exception))
         {
-            return RepositoryResult<Post>.Failure($"Cannot save post with id {post.UniqueId}: {e.Message}");
+            return RepositoryResult<Post>.Failure("A post with this title already exists in this blog.");
         }
 
         post.UpdatedAt = dbPost.UpdatedAt;
@@ -181,8 +186,11 @@ public class BlogEngineEditRepository
     public async Task<RepositoryResult<Post>> AddPost(Post post)
     {
         var dbImage = post.HeaderImage != null
-            ? await _context.PostImages.SingleAsync(m => m.UniqueId == post.HeaderImage.UniqueId && m.Blog == _lazyBlog.Value)
+            ? await _context.PostImages.SingleOrDefaultAsync(m => m.UniqueId == post.HeaderImage.UniqueId && m.Blog == _lazyBlog.Value)
             : null;
+
+        if (post.HeaderImage is not null && dbImage is null)
+            return RepositoryResult<Post>.Failure("The header image no longer exists.");
 
         var dbPost = _context.Posts.Add(new PostDb()
         {
@@ -205,9 +213,9 @@ public class BlogEngineEditRepository
         {
             await _context.SaveChangesAsync();
         }
-        catch (DbException e)
+        catch (DbUpdateException exception) when (IsDuplicateTitle(exception))
         {
-            return RepositoryResult<Post>.Failure($"Cannot save post with id {post.UniqueId}: {e.Message}");
+            return RepositoryResult<Post>.Failure("A post with this title already exists in this blog.");
         }
 
         post.UniqueId = dbPost.Entity.UniqueId;
@@ -215,4 +223,11 @@ public class BlogEngineEditRepository
         post.UpdatedAt = dbPost.Entity.UpdatedAt;
         return RepositoryResult<Post>.Success(post);
     }
+
+    private static bool IsDuplicateTitle(DbUpdateException exception) => exception.InnerException switch
+    {
+        SqliteException { SqliteExtendedErrorCode: 2067 } => true, // SQLITE_CONSTRAINT_UNIQUE
+        SqlException { Number: 2601 or 2627 } => true,
+        _ => false
+    };
 }
