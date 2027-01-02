@@ -61,7 +61,7 @@ public class IndexModel(
         Description = blog.Description;
 
         // load posts
-        var numOfPosts = _repository.PostsOnBlogCount();
+        var numOfPosts = _repository.PostsOnBlogCount(Tag);
         // cf: https://stackoverflow.com/questions/4846493/how-to-always-round-up-to-the-next-integer
         NumOfPages = (numOfPosts + (_postsConfiguration.CurrentValue.PostsPerPage - 1)) / _postsConfiguration.CurrentValue.PostsPerPage;
 

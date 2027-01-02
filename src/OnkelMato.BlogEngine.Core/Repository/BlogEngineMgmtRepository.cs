@@ -66,6 +66,8 @@ public class BlogEngineMgmtRepository
         };
         _context.Blogs.Add(blog);
 
+        _context.Posts.AddMenuLink(blog, Guid.Parse("2DDCE4DB-BDC8-4157-9ADF-44E920DD4447"), "Tags", "/TagCloud");
+        _context.Posts.AddFooterLink(blog, Guid.Parse("0D7A7A2B-F8DD-4C6C-B24C-60A12B3FA336"), "Tag Cloud", "/TagCloud");
         _context.Posts.AddFooterLink(blog, Guid.Parse("F5C50612-DAAA-44A3-AA2B-49090DE41F90"), "Onkel Mato Blog Engine", "https://github.com/OnkelMato/BlogEngine");
         _context.Posts.AddFooterLink(blog, Guid.Parse("1A12B373-7E48-4E01-B040-DA896CE67F75"), "Admin", "/Admin", 20000);
         _context.Posts.AddFooter(blog, Guid.Parse("1B5FBEA4-10FE-46DD-AC59-7573F54DFDBB"), "Legal Notice", "## Legal Notice", 15100);

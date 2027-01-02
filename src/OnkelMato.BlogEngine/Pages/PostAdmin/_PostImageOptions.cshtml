@@ -1,0 +1,26 @@
+@using OnkelMato.BlogEngine.Core.Model
+@model ValueTuple<IReadOnlyList<PostImageOption>, Guid?>
+@{
+    var (images, selectedImageId) = Model;
+}
+
+@if (images.Count == 0)
+{
+    <p>No images are available for this blog.</p>
+}
+else
+{
+    <ul class="image-picker-options list-unstyled">
+        @foreach (var image in images)
+        {
+            <li>
+                <button type="button" class="btn btn-outline-secondary image-picker-option"
+                        data-image-option="@image.UniqueId" data-image-alt="@image.AltText"
+                        aria-current="@(image.UniqueId == selectedImageId ? "true" : null)">
+                    <img src="@Url.Page("/Image", new { id = image.UniqueId })" alt="" loading="lazy" />
+                    <span>@image.Name</span>
+                </button>
+            </li>
+        }
+    </ul>
+}

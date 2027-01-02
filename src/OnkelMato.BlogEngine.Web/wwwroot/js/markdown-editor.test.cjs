@@ -34,6 +34,17 @@ test("Gist dialog values become a valid custom Markdown directive", () => {
     assert.equal(buildGistDirective("octocat", "abc123", ""), null);
 });
 
+test("inserting an image escapes alt text and moves the caret past the image", () => {
+    const url = "/Image?id=123";
+    const insertion = "![Diagram \\[A\\] \\*detail\\*](" + url + ")";
+    assert.deepEqual(transform("before selected after", 7, 15, "image", { url, altText: "Diagram [A]\n*detail*" }), {
+        markdown: "before " + insertion + " after",
+        start: 7 + insertion.length,
+        end: 7 + insertion.length
+    });
+    assert.equal(transform("", 0, 0, "image", { url }).markdown, "![](" + url + ")");
+});
+
 test("preview Gist hydration accepts only HTTPS scripts from gist.github.com", () => {
     assert.equal(isGistScript("https://gist.github.com/octocat/abc123.js?file=main.js"), true);
     assert.equal(isGistScript("https://example.com/abc.js"), false);
@@ -83,6 +94,7 @@ test("clicking a toolbar button updates the Markdown field and refreshes its pre
         closest: () => form
     };
     const document = {
+        querySelector: () => null,
         querySelectorAll: () => [editor],
         importNode: node => node
     };

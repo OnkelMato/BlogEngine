@@ -45,6 +45,13 @@
                 selectionEnd = selectionStart + url.length;
                 break;
             }
+            case "image": {
+                const altText = (value.altText || "").replace(/\s+/g, " ").trim().replace(/[\\\[\]`*_~<&]/g, "\\$&");
+                insertion = "![" + altText + "](" + value.url + ")";
+                selectionStart = start + insertion.length;
+                selectionEnd = selectionStart;
+                break;
+            }
             case "gist":
                 insertion = value || ":::gist <gist-id> user=<username> file=<filename> :::";
                 selectionStart = start + insertion.length;
@@ -113,12 +120,39 @@
     }
 
     function initialize(document, fetcher) {
+        const imageDialog = document.querySelector("[data-markdown-image-dialog]");
+        let imageSelection;
+        if (imageDialog) {
+            imageDialog.querySelector("[data-markdown-image-cancel]").addEventListener("click", () => imageDialog.close());
+            imageDialog.addEventListener("close", () => {
+                if (!imageDialog.open) imageSelection = null;
+            });
+            imageDialog.addEventListener("click", event => {
+                const option = event.target.closest("[data-image-option]");
+                if (!option || !imageSelection) return;
+
+                const { input, start, end } = imageSelection;
+                const url = option.querySelector("img").getAttribute("src");
+                imageDialog.close();
+                insertAtSelection(input, "image", { url, altText: option.dataset.imageAlt }, start, end);
+            });
+        }
+
         document.querySelectorAll("[data-markdown-editor]").forEach(editor => {
             const input = editor.querySelector("[data-markdown-input]");
             const preview = editor.querySelector(".markdown-preview-content");
             const previewPanel = editor.querySelector("[data-markdown-preview]");
             const previewUrl = editor.dataset.previewUrl;
             if (!input || !preview || !previewPanel || !previewUrl) return;
+
+            const imageButton = editor.querySelector("[data-markdown-image-open]");
+            if (imageButton && imageDialog) {
+                imageButton.addEventListener("click", () => {
+                    imageSelection = { input, start: input.selectionStart, end: input.selectionEnd };
+                    imageButton.focus({ preventScroll: true });
+                    imageDialog.showModal();
+                });
+            }
 
             const sourceElements = editor.querySelectorAll("[data-markdown-source]");
             editor.querySelectorAll("[data-markdown-tab-target]").forEach(tab => {
