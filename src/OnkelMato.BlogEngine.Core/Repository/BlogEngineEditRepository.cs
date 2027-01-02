@@ -49,14 +49,10 @@ public class BlogEngineEditRepository
         }
         catch (DbException)
         {
-            if (!_context.Blogs.Any(e => e.UniqueId == blogUid))
-            {
+            if (!await _context.Blogs.AnyAsync(blog => blog.UniqueId == blogUid))
                 return false;
-            }
-            else
-            {
-                throw;
-            }
+
+            throw;
         }
 
         return true;

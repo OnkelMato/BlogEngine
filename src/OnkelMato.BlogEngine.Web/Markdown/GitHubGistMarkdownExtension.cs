@@ -35,7 +35,8 @@ internal sealed class GitHubGistBlockParser : BlockParser
 {
     private static readonly Regex Directive = new(
         "^:::gist\\s+(?:(?<pathUser>[A-Za-z0-9-]+)/)?(?<id>[A-Za-z0-9]+)\\s+(?:user=(?<user>[A-Za-z0-9-]+)\\s+)?file=(?:\"(?<double>[^\"]+)\"|'(?<single>[^']+)'|(?<bare>[^\\s]+))\\s*:::$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.NonBacktracking,
+        TimeSpan.FromMilliseconds(100));
 
     public GitHubGistBlockParser()
     {
@@ -49,7 +50,15 @@ internal sealed class GitHubGistBlockParser : BlockParser
 
         var line = processor.Line;
         var start = line.Start;
-        var match = Directive.Match(line.ToString().Trim());
+        Match match;
+        try
+        {
+            match = Directive.Match(line.ToString().Trim());
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return BlockState.None;
+        }
         if (!match.Success)
             return BlockState.None;
 

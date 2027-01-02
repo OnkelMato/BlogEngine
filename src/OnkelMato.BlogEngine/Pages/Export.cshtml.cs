@@ -169,7 +169,7 @@ namespace OnkelMato.BlogEngine.Pages
                 return Page();
             }
             var token = tokenResult.Value!;
-            var result = await UploadToRemoteViaHttp(token, RemoteSyncUrl, null);
+            var result = await UploadToRemoteViaHttp(token, RemoteSyncUrl);
             if (result.IsFailure)
             {
                 ModelState.AddModelError(string.Empty, result.ErrorMessage!);
@@ -181,57 +181,64 @@ namespace OnkelMato.BlogEngine.Pages
             //return Redirect(RemoteSyncUrl!);
         }
 
-        private async Task<ModelResult<object>> UploadToRemoteViaHttp(string token, string remoteSyncUrl, Guid? blogId)
+        private async Task<ModelResult<object>> UploadToRemoteViaHttp(string token, string remoteSyncUrl)
         {
-            // create http client that accepts any server certificate (for self-signed certificates) in case it is configured
-            var handler = new HttpClientHandler();
-            if (!importExportConfiguration.Value.ValidateCertificates)
-                handler.ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator;
-            var client = new HttpClient(handler);
+            try
+            {
+                using var client = new HttpClient();
+                var importUrl = remoteSyncUrl.TrimEnd('/') + "/Import";
 
-            // load the import dialog to get an antiforgery token from server
-            var aftResponse = await client.GetAsync(RemoteSyncUrl!.TrimEnd('/') + "/Import");
-            var doc = await aftResponse.Content.ReadAsStringAsync();
-            var aft = ExtractAntiforgeryTokenFromHtml(doc, string.Empty);
-            if (aft is null) return ModelResult<object>.Failure("Failed to extract antiforgery token from remote server.");
+                using var aftResponse = await client.GetAsync(importUrl, HttpContext.RequestAborted);
+                if (!aftResponse.IsSuccessStatusCode)
+                    return ModelResult<object>.Failure($"Failed to load the remote import page: {aftResponse.StatusCode}.");
 
-            // add token, file and form type to multipart form data
-            using var form = new MultipartFormDataContent();
-            form.Add(new StringContent("jwtFile"), "FormType");
-            form.Add(new StringContent(aft), "__RequestVerificationToken");
+                var doc = await aftResponse.Content.ReadAsStringAsync(HttpContext.RequestAborted);
+                var aft = ExtractAntiforgeryTokenFromHtml(doc, string.Empty);
+                if (aft is null) return ModelResult<object>.Failure("Failed to extract antiforgery token from remote server.");
 
-            var content = new ByteArrayContent(Encoding.UTF8.GetBytes(token));
-            content.Headers.ContentType = MediaTypeHeaderValue.Parse("application/json");
-            form.Add(content, "JwtDocumentFile", "export.json");
+                // add token, file and form type to multipart form data
+                using var form = new MultipartFormDataContent();
+                form.Add(new StringContent("jwtFile"), "FormType");
+                form.Add(new StringContent(aft), "__RequestVerificationToken");
 
-            // post the data
-            var response = await client.PostAsync(RemoteSyncUrl!.TrimEnd('/') + "/Import", form);
+                var content = new ByteArrayContent(Encoding.UTF8.GetBytes(token));
+                content.Headers.ContentType = MediaTypeHeaderValue.Parse("application/json");
+                form.Add(content, "JwtDocumentFile", "export.json");
 
-            return response.IsSuccessStatusCode
-                ? ModelResult<object>.Success(new object())
-                : ModelResult<object>.Failure($"Failed to upload data: {response.StatusCode}");
+                // post the data
+                using var response = await client.PostAsync(importUrl, form, HttpContext.RequestAborted);
+
+                return response.IsSuccessStatusCode
+                    ? ModelResult<object>.Success(new object())
+                    : ModelResult<object>.Failure($"Failed to upload data: {response.StatusCode}");
+            }
+            catch (HttpRequestException exception)
+            {
+                return ModelResult<object>.Failure(exception.Message);
+            }
         }
 
-        private string? ExtractAntiforgeryTokenFromHtml(string html, string divIdOrName)
+        private static string? ExtractAntiforgeryTokenFromHtml(string html, string divIdOrName)
         {
             // todo fix when divIdOrName is empty string or not found.
             try
             {
+                var timeout = TimeSpan.FromMilliseconds(100);
                 var searchContent = html;
                 // find the div with the given name or id. If not found search take all content.
-                var divPattern = $@"<div[^>]*(?:id|name)=""{divIdOrName}""[^>]*>(.*?)</div>";
-                var divMatch = Regex.Match(html, divPattern, RegexOptions.Singleline | RegexOptions.IgnoreCase);
+                var divPattern = $@"<div[^>]*(?:id|name)=""{Regex.Escape(divIdOrName)}""[^>]*>(.*?)</div>";
+                var divMatch = Regex.Match(html, divPattern, RegexOptions.Singleline | RegexOptions.IgnoreCase, timeout);
 
                 if (divMatch.Success)
                     searchContent = divMatch.Groups[1].Value;
 
                 // search for hidden field __RequestVerificationToken within the searchContent
                 const string tokenPattern = @"<input[^>]*name=""__RequestVerificationToken""[^>]*value=""([^""]*)""[^>]*/?>";
-                var tokenMatch = Regex.Match(searchContent, tokenPattern, RegexOptions.IgnoreCase);
+                var tokenMatch = Regex.Match(searchContent, tokenPattern, RegexOptions.IgnoreCase, timeout);
 
                 return tokenMatch.Success ? tokenMatch.Groups[1].Value : null;
             }
-            catch
+            catch (RegexMatchTimeoutException)
             {
                 return null;
             }

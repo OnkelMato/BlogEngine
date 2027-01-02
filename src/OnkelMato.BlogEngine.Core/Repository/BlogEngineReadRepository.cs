@@ -22,6 +22,11 @@ public class BlogEngineReadRepository
         .Select(state => state.FromModel())
         .ToArray();
 
+    private static readonly Regex ImageReferencePattern = new(
+        @"image\?id=([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking,
+        TimeSpan.FromMilliseconds(100));
+
     private readonly BlogEngineContext _context;
     private readonly IBlogIdProvider _blogId;
     private readonly Lazy<BlogDb?> _lazyBlog;
@@ -193,15 +198,18 @@ public class BlogEngineReadRepository
         return image?.ToModel();
     }
 
-    public async Task<Blog?> GetEntireBlog()
+    public async Task<Blog?> GetEntireBlog(CancellationToken cancellationToken = default)
     {
+        var blogId = _blogId.Id;
         var result = await _context.Blogs
+            .AsSplitQuery()
             .Include(x => x.Posts)
                 .ThenInclude(h => h.HeaderImage)
             .Include(x => x.Posts)
                 .ThenInclude(h => h.PostTags)
             .Include(x => x.PostImages)
-            .FirstOrDefaultAsync(m => m.UniqueId == _lazyBlog.Value!.UniqueId);
+            .OrderBy(blog => blog.Id)
+            .FirstOrDefaultAsync(blog => blog.UniqueId == blogId, cancellationToken);
         return result?.ToModel();
     }
 
@@ -223,14 +231,13 @@ public class BlogEngineReadRepository
     public async Task<IEnumerable<Post>> GetAllPosts(CancellationToken cancellationToken = default)
     {
         var blogId = _blogId.Id;
-        var posts = await _context.Posts
+        return await _context.Posts
             .Include(post => post.HeaderImage)
             .Include(post => post.PostTags)
             .Where(post => post.Blog.UniqueId == blogId)
             .OrderBy(post => post.Order).ThenByDescending(post => post.PublishedAt)
-            .ToListAsync(cancellationToken);
-
-        return posts.Select(post => post.ToModel()).ToArray();
+            .Select(post => post.ToModel())
+            .ToArrayAsync(cancellationToken);
     }
 
     public Task<IEnumerable<PostImage>> GetPostImagesUsedInPosts(params Post[] posts) =>
@@ -240,13 +247,11 @@ public class BlogEngineReadRepository
         IEnumerable<Post> posts, CancellationToken cancellationToken)
     {
         var result = new List<PostImage>();
-        var pattern = new Regex(@"image\?id=([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         var blogId = _blogId.Id;
         foreach (var post in posts)
         {
-            var imageIds = pattern.Matches(post.MdContent ?? string.Empty)
-                .Concat(pattern.Matches(post.MdPreview))
+            var imageIds = ImageReferencePattern.Matches(post.MdContent ?? string.Empty)
+                .Concat(ImageReferencePattern.Matches(post.MdPreview))
                 .Select(match => Guid.Parse(match.Groups[1].Value))
                 .Distinct()
                 .ToArray();
