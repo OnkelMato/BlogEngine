@@ -1,5 +1,7 @@
 using System;
 using System.ComponentModel.DataAnnotations;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
@@ -40,11 +42,9 @@ public class PostsModel(
     [BindProperty(SupportsGet = true)]
     public Guid Id { get; set; } = Guid.Empty;
 
-    // todo change to async
-    public IActionResult OnGet()
+    public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken = default)
     {
-        // get post data
-        var dbPost = _readRepository.PostAsync(Id).Result;
+        var dbPost = await _readRepository.PostAsync(Id, cancellationToken);
         if (dbPost == null)
         {
             TempData["StatusMessage"] = "Post does not exist. Sending you back to index page.";

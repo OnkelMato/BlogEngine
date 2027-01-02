@@ -90,15 +90,16 @@ public sealed class BlogRestController : ControllerBase
     /// <summary>Returns a published post by ID.</summary>
     /// <param name="blogId">The unique ID of the blog.</param>
     /// <param name="postId">The unique ID of the post.</param>
+    /// <param name="cancellationToken">The token used to cancel the query.</param>
     /// <response code="200">Returns the post, including its Markdown fields.</response>
     /// <response code="404">REST is disabled, the blog or post does not exist, or the post is not publicly visible.</response>
     [HttpGet("posts/{postId:guid}")]
-    public async Task<IActionResult> GetPost(Guid blogId, Guid postId)
+    public async Task<IActionResult> GetPost(Guid blogId, Guid postId, CancellationToken cancellationToken = default)
     {
         var guard = GuardPublic(blogId);
         if (guard != null) return guard;
 
-        var post = await ReadRepository(blogId).PostAsync(postId);
+        var post = await ReadRepository(blogId).PostAsync(postId, cancellationToken);
         return post == null || !post.ShowState.AppearsInBlogFeed() ? NotFound() : Ok(ToResponse(post));
     }
 
@@ -128,15 +129,16 @@ public sealed class BlogRestController : ControllerBase
 
     /// <summary>Lists distinct tags used by publicly visible posts.</summary>
     /// <param name="blogId">The unique ID of the blog.</param>
+    /// <param name="cancellationToken">The token used to cancel the query.</param>
     /// <response code="200">Returns tags ordered alphabetically, ignoring case.</response>
     /// <response code="404">REST is disabled, or the blog does not exist.</response>
     [HttpGet("tags")]
-    public async Task<IActionResult> GetTags(Guid blogId)
+    public async Task<IActionResult> GetTags(Guid blogId, CancellationToken cancellationToken = default)
     {
         var guard = GuardPublic(blogId);
         if (guard != null) return guard;
 
-        var tags = (await ReadRepository(blogId).GetAllPosts())
+        var tags = (await ReadRepository(blogId).GetAllPosts(cancellationToken))
             .Where(post => post.ShowState.AppearsInBlogFeed())
             .SelectMany(x => x.PostTags)
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -149,17 +151,18 @@ public sealed class BlogRestController : ControllerBase
     /// <param name="blogId">The unique ID of the blog.</param>
     /// <param name="request">The post content, visibility, publication date, order, optional header image, and tags.</param>
     /// <param name="postWriter">The shared post-writing service.</param>
+    /// <param name="cancellationToken">The token used to cancel the operation.</param>
     /// <response code="201">Returns the created post.</response>
     /// <response code="400">The show state is invalid, or the header image does not belong to this blog.</response>
     /// <response code="403">Administration is disabled.</response>
     /// <response code="404">REST is disabled, or the blog does not exist.</response>
     /// <response code="409">The post could not be created due to a repository conflict.</response>
     [HttpPost("posts")]
-    public async Task<IActionResult> CreatePost(Guid blogId, [FromBody] PostWriteRequest request, [FromServices] PostWriter postWriter)
+    public async Task<IActionResult> CreatePost(Guid blogId, [FromBody] PostWriteRequest request, [FromServices] PostWriter postWriter, CancellationToken cancellationToken = default)
     {
         var guard = GuardAdmin(blogId);
         if (guard != null) return guard;
-        var result = await postWriter.CreateAsync(blogId, ToPostWriteInput(request));
+        var result = await postWriter.CreateAsync(blogId, ToPostWriteInput(request), cancellationToken);
         if (result.Post is not { } post)
             return PostWriteError(result);
 
@@ -169,30 +172,32 @@ public sealed class BlogRestController : ControllerBase
     /// <summary>Lists all posts, including drafts.</summary>
     /// <remarks>Requires administration.</remarks>
     /// <param name="blogId">The unique ID of the blog.</param>
+    /// <param name="cancellationToken">The token used to cancel the query.</param>
     /// <response code="200">Returns all posts.</response>
     /// <response code="403">Administration is disabled.</response>
     /// <response code="404">REST is disabled, or the blog does not exist.</response>
     [HttpGet("admin/posts")]
-    public async Task<IActionResult> GetAllPosts(Guid blogId)
+    public async Task<IActionResult> GetAllPosts(Guid blogId, CancellationToken cancellationToken = default)
     {
         var guard = GuardAdmin(blogId);
         if (guard != null) return guard;
-        return Ok((await ReadRepository(blogId).GetAllPosts()).Select(ToResponse));
+        return Ok((await ReadRepository(blogId).GetAllPosts(cancellationToken)).Select(ToResponse));
     }
 
     /// <summary>Returns any post, including drafts.</summary>
     /// <remarks>Requires administration.</remarks>
     /// <param name="blogId">The unique ID of the blog.</param>
     /// <param name="postId">The unique ID of the post.</param>
+    /// <param name="cancellationToken">The token used to cancel the query.</param>
     /// <response code="200">Returns the post.</response>
     /// <response code="403">Administration is disabled.</response>
     /// <response code="404">REST is disabled, or the blog or post does not exist.</response>
     [HttpGet("admin/posts/{postId:guid}")]
-    public async Task<IActionResult> GetAdminPost(Guid blogId, Guid postId)
+    public async Task<IActionResult> GetAdminPost(Guid blogId, Guid postId, CancellationToken cancellationToken = default)
     {
         var guard = GuardAdmin(blogId);
         if (guard != null) return guard;
-        var post = await ReadRepository(blogId).PostAsync(postId);
+        var post = await ReadRepository(blogId).PostAsync(postId, cancellationToken);
         return post == null ? NotFound() : Ok(ToResponse(post));
     }
 
@@ -202,17 +207,18 @@ public sealed class BlogRestController : ControllerBase
     /// <param name="postId">The unique ID of the post.</param>
     /// <param name="request">The replacement post fields.</param>
     /// <param name="postWriter">The shared post-writing service.</param>
+    /// <param name="cancellationToken">The token used to cancel the operation.</param>
     /// <response code="200">Returns the updated post.</response>
     /// <response code="400">The show state is invalid, or the header image does not belong to this blog.</response>
     /// <response code="403">Administration is disabled.</response>
     /// <response code="404">REST is disabled, or the blog or post does not exist.</response>
     /// <response code="409">The post could not be updated due to a repository conflict.</response>
     [HttpPut("posts/{postId:guid}")]
-    public async Task<IActionResult> UpdatePost(Guid blogId, Guid postId, [FromBody] PostWriteRequest request, [FromServices] PostWriter postWriter)
+    public async Task<IActionResult> UpdatePost(Guid blogId, Guid postId, [FromBody] PostWriteRequest request, [FromServices] PostWriter postWriter, CancellationToken cancellationToken = default)
     {
         var guard = GuardAdmin(blogId);
         if (guard != null) return guard;
-        var result = await postWriter.UpdateAsync(blogId, postId, ToPostWriteInput(request));
+        var result = await postWriter.UpdateAsync(blogId, postId, ToPostWriteInput(request), cancellationToken);
         return result.Post is { } post ? Ok(ToResponse(post)) : PostWriteError(result);
     }
 
@@ -220,15 +226,16 @@ public sealed class BlogRestController : ControllerBase
     /// <remarks>Requires administration.</remarks>
     /// <param name="blogId">The unique ID of the blog.</param>
     /// <param name="postId">The unique ID of the post.</param>
+    /// <param name="cancellationToken">The token used to cancel the query.</param>
     /// <response code="204">The post was deleted.</response>
     /// <response code="403">Administration is disabled.</response>
     /// <response code="404">REST is disabled, or the blog or post does not exist.</response>
     [HttpDelete("posts/{postId:guid}")]
-    public async Task<IActionResult> DeletePost(Guid blogId, Guid postId)
+    public async Task<IActionResult> DeletePost(Guid blogId, Guid postId, CancellationToken cancellationToken = default)
     {
         var guard = GuardAdmin(blogId);
         if (guard != null) return guard;
-        var post = await ReadRepository(blogId).PostAsync(postId);
+        var post = await ReadRepository(blogId).PostAsync(postId, cancellationToken);
         if (post == null) return NotFound();
         await EditRepository(blogId).Delete(post);
         return NoContent();

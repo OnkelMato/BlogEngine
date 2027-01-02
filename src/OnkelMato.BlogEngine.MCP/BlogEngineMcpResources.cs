@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol;
@@ -62,11 +63,12 @@ public sealed class BlogEngineMcpResources
         Guid blogId,
         Guid postId,
         IBlogEngineRepositoryFactory repositories,
-        IOptionsMonitor<BlogConfiguration> blogOptions)
+        IOptionsMonitor<BlogConfiguration> blogOptions,
+        CancellationToken cancellationToken = default)
     {
         var settings = blogOptions.CurrentValue;
         EnsureBlog(repositories, blogId, settings);
-        var post = await repositories.Read(blogId).PostAsync(postId)
+        var post = await repositories.Read(blogId).PostAsync(postId, cancellationToken)
                    ?? throw new McpException($"Post {postId} was not found in blog {blogId}.");
         if (!post.ShowState.AppearsInBlogFeed() && !settings.AllowAdministration)
             throw new McpException($"Post {postId} was not found in blog {blogId}.");

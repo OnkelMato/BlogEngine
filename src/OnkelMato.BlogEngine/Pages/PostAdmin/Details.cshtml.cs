@@ -29,7 +29,7 @@ public class DetailsModel : PageModel
             return NotFound();
         }
 
-        var dbPost = await _readRepository.PostAsync(id.Value);
+        var dbPost = await _readRepository.PostAsync(id.Value, HttpContext.RequestAborted);
         if (dbPost == null) return NotFound();
         Post = dbPost.ToModel();
 

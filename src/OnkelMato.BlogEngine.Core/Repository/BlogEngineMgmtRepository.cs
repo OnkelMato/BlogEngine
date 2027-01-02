@@ -52,7 +52,7 @@ public class BlogEngineMgmtRepository
         return blogId;
     }
 
-    public async Task<Guid> CreateBlog(Guid id)
+    public async Task<Guid> CreateBlog(Guid id, CancellationToken cancellationToken = default)
     {
         if (id == Guid.Empty) return id;
 
@@ -75,7 +75,7 @@ public class BlogEngineMgmtRepository
         _context.Posts.AddFooter(blog, Guid.Parse("1B5FBEA4-10FE-46DD-AC59-7573F54DFDBB"), "Legal Notice", "## Legal Notice", 15100);
         _context.Posts.AddFooter(blog, Guid.Parse("D20F7182-1CB6-4A22-AD20-3B49B47D391F"), "Data Protection", "## Data protection", 15000);
 
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync(cancellationToken);
 
         return id;
     }
@@ -90,6 +90,9 @@ public class BlogEngineMgmtRepository
     {
         return _context.Blogs.Any(x => x.UniqueId == blogId);
     }
+
+    public Task<bool> HasBlogAsync(Guid blogId, CancellationToken cancellationToken) =>
+        _context.Blogs.AnyAsync(blog => blog.UniqueId == blogId, cancellationToken);
 
     public async Task<Blog?> GetFirstBlogOrDefault()
     {

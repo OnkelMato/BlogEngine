@@ -10,29 +10,31 @@ public static class BlogSelectorMiddleware
     {
         app.Use(async (context, next) =>
         {
-            var s = app.Services.GetRequiredService<IServiceScopeFactory>().CreateScope();
-            var mgmtRepository = s.ServiceProvider.GetService<BlogEngineMgmtRepository>() ?? throw new ArgumentException("Cannot get repository for blog"); ;
-            var blogSettings = s.ServiceProvider.GetService<IOptionsMonitor<BlogConfiguration>>() ?? throw new ArgumentException("Cannot get settings for posts");
-       
-            var blogUniqueId = Guid.Parse(context.Session.GetString("blogid") ?? Guid.Empty.ToString());
+            var settings = context.RequestServices.GetRequiredService<IOptionsMonitor<BlogConfiguration>>().CurrentValue;
+            var cancellationToken = context.RequestAborted;
+            var session = context.Session;
+            await session.LoadAsync(cancellationToken);
 
-            // this is shot. maybe a session cache or sth
-            if (context.Request.Query.TryGetValue("blogid", out var blogId) &&
-                Guid.TryParse(blogId, out var blogIdParsed) &&
-                blogIdParsed != Guid.Empty)
+            Guid.TryParse(session.GetString("blogid"), out var blogId);
+            if (context.Request.Query.TryGetValue("blogid", out var requestedId) &&
+                Guid.TryParse(requestedId, out var selectedId) && selectedId != Guid.Empty)
+            {
+                blogId = selectedId;
+            }
 
-                blogUniqueId = blogIdParsed;
+            if (blogId == Guid.Empty)
+                blogId = settings.BlogUniqueId!.Value;
 
-            if (blogUniqueId == Guid.Empty)
-                blogUniqueId = blogSettings.CurrentValue.BlogUniqueId!.Value;
+            session.SetString("blogid", blogId.ToString());
 
-            context.Session.SetString("blogid", blogUniqueId.ToString());
+            if (settings.AllowBlogCreation)
+            {
+                var repository = context.RequestServices.GetRequiredService<BlogEngineMgmtRepository>();
+                if (!await repository.HasBlogAsync(blogId, cancellationToken))
+                    await repository.CreateBlog(blogId, cancellationToken);
+            }
 
-            // create blog if not exist
-            if (blogSettings.CurrentValue.AllowBlogCreation && !mgmtRepository.HasBlog(blogUniqueId))
-                _ = mgmtRepository.CreateBlog(blogUniqueId).Result;
-
-            await next.Invoke();
+            await next(context);
         });
 
         return app;

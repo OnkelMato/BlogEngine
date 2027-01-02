@@ -55,7 +55,7 @@ public sealed class PostVisibilityTests
 
         reader.PostsOnBlogCount().Should().Be(inFeed ? 1 : 0);
         var restResponse = await rest.GetPost(blogId, postId);
-        var webResponse = web.OnGet();
+        var webResponse = await web.OnGetAsync();
         if (inFeed)
         {
             restResponse.Should().BeOfType<OkObjectResult>();

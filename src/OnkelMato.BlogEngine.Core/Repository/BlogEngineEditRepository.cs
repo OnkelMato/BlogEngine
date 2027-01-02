@@ -135,17 +135,19 @@ public class BlogEngineEditRepository
         return RepositoryResult<PostImage>.Success(model);
     }
 
-    public async Task<RepositoryResult<Post>> UpdatePost(Post post)
+    public async Task<RepositoryResult<Post>> UpdatePost(Post post, CancellationToken cancellationToken = default)
     {
+        var blogId = _blogId.Id;
         var dbPost = await _context.Posts
+            .Include(post => post.Blog)
             .Include(x=> x.HeaderImage)
             .Include(x => x.PostTags)
-            .SingleOrDefaultAsync(m => m.UniqueId == post.UniqueId && m.Blog == _lazyBlog.Value);
+            .SingleOrDefaultAsync(m => m.UniqueId == post.UniqueId && m.Blog.UniqueId == blogId, cancellationToken);
         if (dbPost is null)
             return RepositoryResult<Post>.Failure($"Post {post.UniqueId} no longer exists.");
 
         var dbImage = post.HeaderImage != null
-            ? await _context.PostImages.SingleOrDefaultAsync(m => m.UniqueId == post.HeaderImage.UniqueId && m.Blog == _lazyBlog.Value)
+            ? await _context.PostImages.SingleOrDefaultAsync(m => m.UniqueId == post.HeaderImage.UniqueId && m.Blog.UniqueId == blogId, cancellationToken)
             : null;
         if (post.HeaderImage is not null && dbImage is null)
             return RepositoryResult<Post>.Failure("The header image no longer exists.");
@@ -172,7 +174,7 @@ public class BlogEngineEditRepository
 
         try
         {
-            await _context.SaveChangesAsync();
+            await _context.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateException exception) when (IsDuplicateTitle(exception))
         {
@@ -183,10 +185,13 @@ public class BlogEngineEditRepository
         return RepositoryResult<Post>.Success(post);
     }
 
-    public async Task<RepositoryResult<Post>> AddPost(Post post)
+    public async Task<RepositoryResult<Post>> AddPost(Post post, CancellationToken cancellationToken = default)
     {
+        var blogId = _blogId.Id;
+        var blog = await _context.Blogs.FirstOrDefaultAsync(b => b.UniqueId == blogId, cancellationToken)
+            ?? throw new InvalidOperationException("Blog not found.");
         var dbImage = post.HeaderImage != null
-            ? await _context.PostImages.SingleOrDefaultAsync(m => m.UniqueId == post.HeaderImage.UniqueId && m.Blog == _lazyBlog.Value)
+            ? await _context.PostImages.SingleOrDefaultAsync(m => m.UniqueId == post.HeaderImage.UniqueId && m.Blog == blog, cancellationToken)
             : null;
 
         if (post.HeaderImage is not null && dbImage is null)
@@ -197,7 +202,7 @@ public class BlogEngineEditRepository
             CreatedAt = DateTime.Now,
             UpdatedAt = DateTime.Now,
             UniqueId = Guid.NewGuid(),
-            Blog = _lazyBlog.Value!,
+            Blog = blog,
             HeaderImage = dbImage,
             MdContent = post.MdContent,
             PublishedAt = post.PublishedAt,
@@ -207,11 +212,11 @@ public class BlogEngineEditRepository
             MdPreview = post.MdPreview,
         });
         dbPost.Entity.PostTags = post.PostTags
-            .Distinct().Select(x => new PostTagDb() { Post = dbPost.Entity, Blog = _lazyBlog.Value!, Title = x }).ToList();
+            .Distinct().Select(x => new PostTagDb() { Post = dbPost.Entity, Blog = blog, Title = x }).ToList();
 
         try
         {
-            await _context.SaveChangesAsync();
+            await _context.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateException exception) when (IsDuplicateTitle(exception))
         {

@@ -32,7 +32,7 @@ public class IndexModel(
 
         try
         {
-            Posts = (await repository.GetAllPosts()).Select(x => x.ToModel(linkFactory.CreatePostLink(x))).OrderByDescending(x => x.UpdatedAt).ToList();
+            Posts = (await repository.GetAllPosts(HttpContext.RequestAborted)).Select(x => x.ToModel(linkFactory.CreatePostLink(x))).OrderByDescending(x => x.UpdatedAt).ToList();
         }
         catch (Exception e)
         {

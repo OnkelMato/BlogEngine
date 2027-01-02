@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol;
@@ -67,11 +68,12 @@ public sealed class BlogEngineMcpTools
         [Description("The required unique ID of the blog.")] Guid blogId,
         [Description("The unique ID of the post.")] Guid postId,
         IBlogEngineRepositoryFactory repositories,
-        IOptionsMonitor<BlogConfiguration> blogOptions)
+        IOptionsMonitor<BlogConfiguration> blogOptions,
+        CancellationToken cancellationToken = default)
     {
         var settings = blogOptions.CurrentValue;
         var repository = ReadRepository(repositories, blogId, settings);
-        var post = await repository.PostAsync(postId) ?? throw new McpException($"Post {postId} was not found.");
+        var post = await repository.PostAsync(postId, cancellationToken) ?? throw new McpException($"Post {postId} was not found.");
         if (!post.ShowState.AppearsInBlogFeed() && !settings.AllowAdministration)
             throw new McpException($"Post {postId} was not found.");
         return ToPost(post);
@@ -81,19 +83,21 @@ public sealed class BlogEngineMcpTools
     public static async Task<IReadOnlyList<PostSummary>> ListAdminPosts(
         [Description("The required unique ID of the blog.")] Guid blogId,
         IBlogEngineRepositoryFactory repositories,
-        IOptionsMonitor<BlogConfiguration> blogOptions)
+        IOptionsMonitor<BlogConfiguration> blogOptions,
+        CancellationToken cancellationToken = default)
     {
         var settings = RequireAdmin(repositories, blogId, blogOptions.CurrentValue);
-        return (await ReadRepository(repositories, blogId, settings).GetAllPosts()).Select(ToPost).ToArray();
+        return (await ReadRepository(repositories, blogId, settings).GetAllPosts(cancellationToken)).Select(ToPost).ToArray();
     }
 
     [McpServerTool(Name = "list_tags"), Description("Lists tags used by published posts.")]
     public static async Task<IReadOnlyList<string>> ListTags(
         [Description("The required unique ID of the blog.")] Guid blogId,
         IBlogEngineRepositoryFactory repositories,
-        IOptionsMonitor<BlogConfiguration> blogOptions)
+        IOptionsMonitor<BlogConfiguration> blogOptions,
+        CancellationToken cancellationToken = default)
     {
-        var posts = await ReadRepository(repositories, blogId, blogOptions.CurrentValue).GetAllPosts();
+        var posts = await ReadRepository(repositories, blogId, blogOptions.CurrentValue).GetAllPosts(cancellationToken);
         return posts.Where(post => post.ShowState.AppearsInBlogFeed()).SelectMany(x => x.PostTags)
             .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
     }
@@ -154,12 +158,13 @@ public sealed class BlogEngineMcpTools
         [Description("Post tags.")] string[]? postTags,
         PostWriter postWriter,
         IBlogEngineRepositoryFactory repositories,
-        IOptionsMonitor<BlogConfiguration> blogOptions)
+        IOptionsMonitor<BlogConfiguration> blogOptions,
+        CancellationToken cancellationToken = default)
     {
         RequireAdmin(repositories, blogId, blogOptions.CurrentValue);
         var input = new PostWriteInput(title, mdPreview, mdContent, (ShowState)showState,
             publishedAt ?? DateTime.Now, order, headerImageId, postTags);
-        var result = await postWriter.CreateAsync(blogId, input);
+        var result = await postWriter.CreateAsync(blogId, input, cancellationToken);
         return ToPost(result.Post ?? throw new McpException(result.Message!));
     }
 
@@ -177,12 +182,13 @@ public sealed class BlogEngineMcpTools
         [Description("Post tags.")] string[]? postTags,
         PostWriter postWriter,
         IBlogEngineRepositoryFactory repositories,
-        IOptionsMonitor<BlogConfiguration> blogOptions)
+        IOptionsMonitor<BlogConfiguration> blogOptions,
+        CancellationToken cancellationToken = default)
     {
         RequireAdmin(repositories, blogId, blogOptions.CurrentValue);
         var input = new PostWriteInput(title, mdPreview, mdContent, (ShowState)showState,
             publishedAt, order, headerImageId, postTags);
-        var result = await postWriter.UpdateAsync(blogId, postId, input);
+        var result = await postWriter.UpdateAsync(blogId, postId, input, cancellationToken);
         return ToPost(result.Post ?? throw new McpException(result.Message!));
     }
 
@@ -191,10 +197,11 @@ public sealed class BlogEngineMcpTools
         [Description("The required unique ID of the blog.")] Guid blogId,
         [Description("The unique ID of the post.")] Guid postId,
         IBlogEngineRepositoryFactory repositories,
-        IOptionsMonitor<BlogConfiguration> blogOptions)
+        IOptionsMonitor<BlogConfiguration> blogOptions,
+        CancellationToken cancellationToken = default)
     {
         var settings = RequireAdmin(repositories, blogId, blogOptions.CurrentValue);
-        var post = await ReadRepository(repositories, blogId, settings).PostAsync(postId)
+        var post = await ReadRepository(repositories, blogId, settings).PostAsync(postId, cancellationToken)
                    ?? throw new McpException($"Post {postId} was not found.");
         await EditRepository(repositories, blogId, settings).Delete(post);
         return $"Post {postId} deleted.";

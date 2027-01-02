@@ -104,14 +104,16 @@ public class BlogEngineReadRepository
     /// Retrieves a post with the specified unique identifier for the current blog, including its header image.
     /// </summary>
     /// <param name="id">The unique identifier of the post to retrieve.</param>
+    /// <param name="cancellationToken">The token used to cancel the query.</param>
     /// <returns>A <see cref="Post"/> object representing the post with the specified identifier, or <see langword="null"/> if no
     /// matching post is found.</returns>
-    public async Task<Post?> PostAsync(Guid id)
+    public async Task<Post?> PostAsync(Guid id, CancellationToken cancellationToken = default)
     {
+        var blogId = _blogId.Id;
         var result = await _context.Posts
             .Include(x => x.HeaderImage)
             .Include(x => x.PostTags)
-            .SingleOrDefaultAsync(x => x.Blog == _lazyBlog.Value && x.UniqueId == id);
+            .SingleOrDefaultAsync(x => x.Blog.UniqueId == blogId && x.UniqueId == id, cancellationToken);
 
         return result?.ToModel();
     }
@@ -159,9 +161,12 @@ public class BlogEngineReadRepository
     /// </summary>
     /// <param name="imageId"></param>
     /// <returns>A <see cref="PostImage"/> object representing the image if found; otherwise, <see langword="null"/>.</returns>
-    public async Task<PostImage?> PostImageAsync(Guid imageId)
+    public async Task<PostImage?> PostImageAsync(Guid imageId, CancellationToken cancellationToken = default)
     {
-        return (await _context.PostImages.SingleOrDefaultAsync(x => x.UniqueId == imageId && x.Blog == _lazyBlog.Value))?.ToModel();
+        var blogId = _blogId.Id;
+        var image = await _context.PostImages.SingleOrDefaultAsync(
+            image => image.UniqueId == imageId && image.Blog.UniqueId == blogId, cancellationToken);
+        return image?.ToModel();
     }
 
     public async Task<Blog?> GetEntireBlog()
@@ -191,37 +196,51 @@ public class BlogEngineReadRepository
         .Select(image => new PostImageOption(image.UniqueId, image.Name, image.AltText))
         .ToListAsync(cancellationToken);
 
-    public async Task<IEnumerable<Post>> GetAllPosts()
+    public async Task<IEnumerable<Post>> GetAllPosts(CancellationToken cancellationToken = default)
     {
-        var posts = _context.Posts
-            .Include(x => x.HeaderImage)
-            .Include(x => x.PostTags)
-            .Where(x => x.Blog == _lazyBlog.Value)
-            .OrderBy(x => x.Order).ThenByDescending(x => x.PublishedAt);
+        var blogId = _blogId.Id;
+        var posts = await _context.Posts
+            .Include(post => post.HeaderImage)
+            .Include(post => post.PostTags)
+            .Where(post => post.Blog.UniqueId == blogId)
+            .OrderBy(post => post.Order).ThenByDescending(post => post.PublishedAt)
+            .ToListAsync(cancellationToken);
 
-        return posts.Select(x => x.ToModel()).ToArray();
+        return posts.Select(post => post.ToModel()).ToArray();
     }
 
-    public async Task<IEnumerable<PostImage>> GetPostImagesUsedInPosts(params Post[] post)
+    public Task<IEnumerable<PostImage>> GetPostImagesUsedInPosts(params Post[] posts) =>
+        GetPostImagesUsedInPostsAsync(posts, CancellationToken.None);
+
+    public async Task<IEnumerable<PostImage>> GetPostImagesUsedInPostsAsync(
+        IEnumerable<Post> posts, CancellationToken cancellationToken)
     {
         var result = new List<PostImage>();
-        var regex = new Regex(@"([Ii][Mm][Aa][Gg][Ee]\?[Ii][Dd]=([0-9A-Fa-f]{8}[-][0-9A-Fa-f]{4}[-][0-9A-Fa-f]{4}[-][0-9A-Fa-f]{4}[-][0-9A-Fa-f]{12}))");
-        var regexPrefix = "image?id=".Length;
-        foreach (var model in post)
+        var pattern = new Regex(@"image\?id=([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var blogId = _blogId.Id;
+        foreach (var post in posts)
         {
-            var imagesForPosts = regex
-                .Matches(model.MdContent ?? string.Empty)
-                .Concat(regex.Matches(model.MdPreview))
-                .Select(x => x.Value.Substring(regexPrefix))
+            var imageIds = pattern.Matches(post.MdContent ?? string.Empty)
+                .Concat(pattern.Matches(post.MdPreview))
+                .Select(match => Guid.Parse(match.Groups[1].Value))
                 .Distinct()
-                .Select(Guid.Parse)
-                .Select(x => _context.PostImages.FirstOrDefault(y => y.UniqueId == x && y.Blog == _lazyBlog.Value))
-                .Where(x => x is not null)
-                .Select(x => x!.ToModel());
+                .ToArray();
 
-            result.AddRange(imagesForPosts);
+            if (imageIds.Length == 0)
+                continue;
+
+            var images = await _context.PostImages
+                .Where(image => image.Blog.UniqueId == blogId && imageIds.Contains(image.UniqueId))
+                .ToListAsync(cancellationToken);
+            var imagesById = images.ToLookup(image => image.UniqueId);
+            foreach (var id in imageIds)
+            {
+                if (imagesById[id].FirstOrDefault() is { } image)
+                    result.Add(image.ToModel());
+            }
         }
 
-        return result.ToArray();
+        return result;
     }
 }

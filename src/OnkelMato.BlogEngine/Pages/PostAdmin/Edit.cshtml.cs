@@ -46,7 +46,7 @@ public class EditModel(
             return NotFound();
         }
 
-        var post = await _readRepository.PostAsync(id.Value);
+        var post = await _readRepository.PostAsync(id.Value, HttpContext.RequestAborted);
         if (post == null)
         {
             return NotFound();
@@ -69,7 +69,7 @@ public class EditModel(
             return await EditorPageAsync();
         }
 
-        var result = await postWriter.UpdateAsync(blogId.Id, Post.UniqueId, Post.ToWriteInput());
+        var result = await postWriter.UpdateAsync(blogId.Id, Post.UniqueId, Post.ToWriteInput(), HttpContext.RequestAborted);
         if (result.Status == PostWriteStatus.NotFound)
             return NotFound();
 

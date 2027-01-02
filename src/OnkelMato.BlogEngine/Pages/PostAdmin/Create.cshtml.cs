@@ -64,7 +64,7 @@ public class CreateModel : PageModel
         if (!ModelState.IsValid)
             return await EditorPageAsync();
 
-        var result = await _postWriter.CreateAsync(_blogId.Id, Post.ToWriteInput());
+        var result = await _postWriter.CreateAsync(_blogId.Id, Post.ToWriteInput(), HttpContext.RequestAborted);
         if (result.Status != PostWriteStatus.Saved)
         {
             var field = result.Status == PostWriteStatus.InvalidHeaderImage ? "Post.HeaderImage" : string.Empty;
