@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
 using OnkelMato.BlogEngine.Core.Configuration;
+using OnkelMato.BlogEngine.Core.Model;
 using OnkelMato.BlogEngine.Core.Repository;
 using OnkelMato.BlogEngine.Core.Service;
 
@@ -28,17 +29,19 @@ public class CreateModel : PageModel
         Post = new PostModel();
     }
 
-    public IActionResult OnGet()
+    public async Task<IActionResult> OnGetAsync()
     {
         // make sure it cannot be accessed if new posts are not allowed
         if (!_postsConfiguration.CurrentValue.AllowAdministration)
             return RedirectToPage("/Index");
 
-        return Page();
+        return await EditorPageAsync();
     }
 
     [BindProperty]
     public PostModel Post { get; set; } = null!;
+
+    public IReadOnlyList<PostImageOption> ImageOptions { get; private set; } = [];
 
     public IActionResult OnPostMarkdownPreview([FromBody] MarkdownPreviewRequest request)
     {
@@ -56,9 +59,15 @@ public class CreateModel : PageModel
             return RedirectToPage("/Index");
 
         if (!ModelState.IsValid)
-            return Page();
+            return await EditorPageAsync();
 
         var postHeaderImage = Post.HasHeaderImage ? await _readRepository.PostImageAsync(Post.HeaderImage!.Value) : null;
+        if (Post.HasHeaderImage && postHeaderImage is null)
+        {
+            ModelState.AddModelError("Post.HeaderImage", $"Cannot find header image {Post.HeaderImage} in images");
+            return await EditorPageAsync();
+        }
+
         var tags = Post.Tags?.Split(',').Select(x => x.Trim()).ToArray() ?? [];
         var post = Post.FromModel(postHeaderImage, tags);
 
@@ -66,10 +75,16 @@ public class CreateModel : PageModel
 
         if (result.IsFailure)
         {
-            ModelState.AddModelError(nameof(Post.HeaderImage), result.ErrorMessage!);
-            return Page();
+            ModelState.AddModelError(string.Empty, result.ErrorMessage!);
+            return await EditorPageAsync();
         }
 
         return RedirectToPage("./Index");
+    }
+
+    private async Task<PageResult> EditorPageAsync()
+    {
+        ImageOptions = await _readRepository.GetImageOptionsAsync(HttpContext.RequestAborted);
+        return Page();
     }
 }

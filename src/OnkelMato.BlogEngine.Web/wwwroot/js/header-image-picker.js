@@ -15,12 +15,12 @@
     dialog.querySelector("[data-header-image-cancel]").addEventListener("click", () => dialog.close());
 
     dialog.addEventListener("click", event => {
-        const option = event.target.closest("[data-header-image-option]");
+        const option = event.target.closest("[data-image-option]");
         if (!option) {
             return;
         }
 
-        value.value = option.dataset.headerImageOption;
+        value.value = option.dataset.imageOption;
         const tileImage = option.querySelector("img");
         preview.hidden = !tileImage;
         if (tileImage) {

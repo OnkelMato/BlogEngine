@@ -23,7 +23,7 @@ public class EditModel(
     [BindProperty]
     public PostModel Post { get; set; } = null!;
 
-    public IReadOnlyList<PostImageOption> HeaderImages { get; private set; } = [];
+    public IReadOnlyList<PostImageOption> ImageOptions { get; private set; } = [];
 
     [BindProperty(Name = "redirect_uri", SupportsGet = true)]
     public string? RedirectUri { get; set; }
@@ -86,7 +86,7 @@ public class EditModel(
 
     private async Task<PageResult> EditorPageAsync()
     {
-        HeaderImages = await _readRepository.GetImageOptionsAsync(HttpContext.RequestAborted);
+        ImageOptions = await _readRepository.GetImageOptionsAsync(HttpContext.RequestAborted);
         return Page();
     }
 }

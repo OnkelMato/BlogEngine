@@ -243,7 +243,7 @@ html:has(.post-image-dialog[open]) {
     border-radius: .4rem;
 }
 
-.header-image-dialog {
+.image-picker-dialog {
     width: min(46rem, calc(100% - 2rem));
     max-height: calc(100% - 2rem);
     padding: 1.25rem;
@@ -252,30 +252,30 @@ html:has(.post-image-dialog[open]) {
     background: #fff;
 }
 
-.header-image-dialog::backdrop {
+.image-picker-dialog::backdrop {
     background: rgb(0 0 0 / 45%);
 }
 
-.header-image-options {
+.image-picker-options {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
     gap: .75rem;
 }
 
-.header-image-option {
+.image-picker-option {
     width: 100%;
     height: 100%;
     color: #212529;
     overflow-wrap: anywhere;
 }
 
-.header-image-option[aria-current="true"] {
+.image-picker-option[aria-current="true"] {
     border-color: var(--bs-primary);
     box-shadow: inset 0 0 0 1px var(--bs-primary);
 }
 
 .header-image-preview,
-.header-image-option img {
+.image-picker-option img {
     aspect-ratio: 16 / 9;
     object-fit: cover;
 }
@@ -284,7 +284,7 @@ html:has(.post-image-dialog[open]) {
     width: min(14rem, 100%);
 }
 
-.header-image-option img {
+.image-picker-option img {
     display: block;
     width: 100%;
     margin-bottom: .35rem;

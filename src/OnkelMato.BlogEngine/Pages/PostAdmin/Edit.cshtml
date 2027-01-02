@@ -6,7 +6,6 @@
 @inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
     SeoProvider.SetSiteInfo(Html, "Edit Post", "Blog Engine Post Edit Page", "noindex, nofollow");
-    var selectedHeader = Model.HeaderImages.FirstOrDefault(image => image.UniqueId == Model.Post?.HeaderImage);
 }
 
 
@@ -64,6 +63,7 @@
                             <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="ordered-list">Numbered list</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="quote">Quote</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="code">Code</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-image-open aria-haspopup="dialog" aria-controls="markdown-image-dialog">Image</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="gist">GitHub Gist</button>
                         </div>
                         <textarea asp-for="Post.MdPreview" class="form-control" rows="10" cols="60" data-markdown-input data-markdown-source></textarea>
@@ -101,6 +101,7 @@
                             <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="ordered-list">Numbered list</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="quote">Quote</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="code">Code</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-image-open aria-haspopup="dialog" aria-controls="markdown-image-dialog">Image</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="gist">GitHub Gist</button>
                         </div>
                         <textarea asp-for="Post.MdContent" class="form-control" rows="30" cols="60" data-markdown-input data-markdown-source></textarea>
@@ -123,45 +124,7 @@
                     <div class="form-text">Embed one file from a GitHub Gist with <code>:::gist &lt;gist-id&gt; user=&lt;username&gt; file=&lt;filename&gt; :::</code>.</div>
                     <span asp-validation-for="Post.MdContent" class="text-danger"></span>
                 </div>
-                <div class="form-group mb-3" data-header-image-picker>
-                    <h2 class="h6">Header image</h2>
-                    <input type="hidden" asp-for="Post.HeaderImage" data-header-image-value />
-                    <img class="img-thumbnail header-image-preview" alt="" data-header-image-preview
-                         src="@(selectedHeader is null ? null : Url.Page("/Image", new { id = selectedHeader.UniqueId }))"
-                         hidden="@(selectedHeader is null)" />
-                    <p class="form-text mb-2" data-header-image-name aria-live="polite">@(selectedHeader?.Name ?? "No header image selected")</p>
-                    <button type="button" class="btn btn-outline-secondary" data-header-image-open
-                            aria-haspopup="dialog" aria-controls="header-image-dialog">Select header image</button>
-                    <span asp-validation-for="Post.HeaderImage" class="text-danger"></span>
-
-                    <dialog id="header-image-dialog" class="header-image-dialog" aria-labelledby="header-image-dialog-title">
-                        <h2 id="header-image-dialog-title" class="h5" tabindex="-1" autofocus>Select header image</h2>
-                        @if (Model.HeaderImages.Count == 0)
-                        {
-                            <p>No images are available for this blog.</p>
-                        }
-                        else
-                        {
-                            <ul class="header-image-options list-unstyled">
-                                @foreach (var image in Model.HeaderImages)
-                                {
-                                    <li>
-                                        <button type="button" class="btn btn-outline-secondary header-image-option"
-                                                data-header-image-option="@image.UniqueId"
-                                                aria-current="@(image.UniqueId == selectedHeader?.UniqueId ? "true" : null)">
-                                            <img src="@Url.Page("/Image", new { id = image.UniqueId })" alt="" loading="lazy" />
-                                            <span>@image.Name</span>
-                                        </button>
-                                    </li>
-                                }
-                            </ul>
-                        }
-                        <div class="d-flex flex-wrap justify-content-end gap-2">
-                            <button type="button" class="btn btn-outline-secondary" data-header-image-option="">No header image</button>
-                            <button type="button" class="btn btn-secondary" data-header-image-cancel>Cancel</button>
-                        </div>
-                    </dialog>
-                </div>
+                <partial name="_HeaderImagePicker" model="@(new HeaderImagePickerModel(Model.Post, Model.ImageOptions))" />
                 <div class="form-group">
                     <label asp-for="Post.Tags" class="control-label"></label>
                     <input asp-for="Post.Tags" class="form-control" />
@@ -177,6 +140,8 @@
         </div>
     </div>
 </form>
+
+<partial name="_MarkdownImageDialog" model="Model.ImageOptions" />
 
 @section Scripts {
     @{
