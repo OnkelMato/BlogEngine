@@ -1,0 +1,10 @@
+@using OnkelMato.BlogEngine.Core.Model
+@model IReadOnlyList<PostImageOption>
+
+<dialog id="markdown-image-dialog" class="image-picker-dialog" data-markdown-image-dialog aria-labelledby="markdown-image-dialog-title">
+    <h2 id="markdown-image-dialog-title" class="h5" tabindex="-1" autofocus>Insert image</h2>
+    <partial name="_PostImageOptions" model="@((Model, (Guid?)null))" />
+    <div class="d-flex justify-content-end">
+        <button type="button" class="btn btn-secondary" data-markdown-image-cancel>Cancel</button>
+    </div>
+</dialog>

@@ -23,6 +23,21 @@ public sealed class MarkdownHtmlRendererTests
     }
 
     [Test]
+    public void RenderToHtml_RendersPipeTableWithHeadersAndCells()
+    {
+        var html = CreateRenderer().RenderToHtml("""
+            | Item | Quantity |
+            | --- | ---: |
+            | **Apples** | 3 |
+            """);
+
+        html.Should().ContainAll("<table>", "<thead>", "<th>Item</th>", "<tbody>",
+            "<td><strong>Apples</strong></td>")
+            .And.MatchRegex("""<th style="text-align:\s*right;?">Quantity</th>""")
+            .And.MatchRegex("""<td style="text-align:\s*right;?">3</td>""");
+    }
+
+    [Test]
     public void RenderToHtml_DisablesRawHtmlAndRemovesUnsafeLinks()
     {
         var html = CreateRenderer().RenderToHtml("<script>alert(1)</script>\n\n[bad](javascript:alert%281%29)");

@@ -14,7 +14,7 @@
         @Repository.Blog()?.CSS
         </style>
 </head>
-<body>
+<body class="d-flex flex-column min-vh-100">
 <header>
     <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
         <div class="container">
@@ -35,13 +35,13 @@
         </div>
     </nav>
 </header>
-<div class="container">
+<div class="container flex-grow-1">
     <main role="main" class="pb-3">
         @RenderBody()
     </main>
 </div>
 
-<footer class="border-top footer text-muted position-absolute bottom-0 translate-middle-x start-50">
+<footer class="border-top footer text-muted text-center">
     <div class="container">
         @await Component.InvokeAsync(typeof(BlogFooterViewComponent))
     </div>

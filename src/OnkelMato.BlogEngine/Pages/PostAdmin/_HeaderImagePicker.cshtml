@@ -1,0 +1,25 @@
+@model OnkelMato.BlogEngine.Pages.PostAdmin.HeaderImagePickerModel
+@{
+    var selectedHeader = Model.ImageOptions.FirstOrDefault(image => image.UniqueId == Model.Post?.HeaderImage);
+}
+
+<div class="form-group mb-3" data-header-image-picker>
+    <h2 class="h6">Header image</h2>
+    <input type="hidden" asp-for="Post.HeaderImage" data-header-image-value />
+    <img class="img-thumbnail header-image-preview" alt="" data-header-image-preview
+         src="@(selectedHeader is null ? null : Url.Page("/Image", new { id = selectedHeader.UniqueId }))"
+         hidden="@(selectedHeader is null)" />
+    <p class="form-text mb-2" data-header-image-name aria-live="polite">@(selectedHeader?.Name ?? "No header image selected")</p>
+    <button type="button" class="btn btn-outline-secondary" data-header-image-open
+            aria-haspopup="dialog" aria-controls="header-image-dialog">Select header image</button>
+    <span asp-validation-for="Post.HeaderImage" class="text-danger"></span>
+
+    <dialog id="header-image-dialog" class="image-picker-dialog" aria-labelledby="header-image-dialog-title">
+        <h2 id="header-image-dialog-title" class="h5" tabindex="-1" autofocus>Select header image</h2>
+        <partial name="_PostImageOptions" model="@((Model.ImageOptions, selectedHeader?.UniqueId))" />
+        <div class="d-flex flex-wrap justify-content-end gap-2">
+            <button type="button" class="btn btn-outline-secondary" data-image-option="">No header image</button>
+            <button type="button" class="btn btn-secondary" data-header-image-cancel>Cancel</button>
+        </div>
+    </dialog>
+</div>

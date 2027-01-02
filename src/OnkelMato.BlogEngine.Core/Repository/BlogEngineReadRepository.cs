@@ -49,16 +49,9 @@ public class BlogEngineReadRepository
     /// Returns the total number of posts associated with the configured blog 
     /// </summary>
     /// <exception cref="InvalidOperationException"></exception>
-    public int PostsOnBlogCount()
-    {
-        if (_lazyBlog.Value == null)
-            throw new InvalidOperationException($"Configured blog {_blogId.Id} cannot be found");
+    public int PostsOnBlogCount() => PostsOnBlogCount(null);
 
-        return _context
-            .Posts
-            .Count(x => x.Blog == _lazyBlog.Value &&
-                        (x.ShowState == ShowStateDb.Blog || x.ShowState == ShowStateDb.BlogAndMenu || x.ShowState == ShowStateDb.BlogAndFooter));
-    }
+    public int PostsOnBlogCount(string? tag) => VisibleBlogPosts(tag).Count();
 
     /// <summary>
     /// Retrieves a paged collection of posts for the configured blog, ordered by display order and publication date.
@@ -71,36 +64,36 @@ public class BlogEngineReadRepository
     /// <exception cref="ArgumentOutOfRangeException">Thrown if postsPerPage is less than or equal to zero.</exception>
     public IEnumerable<Post> PostsOnBlog(int currentPage, int postsPerPage, string? tag = null)
     {
-        if (_lazyBlog.Value == null)
-            throw new InvalidOperationException($"Configured blog {_blogId.Id} cannot be found");
+        var posts = VisibleBlogPosts(tag);
 
         if (postsPerPage <= 0)
             throw new ArgumentOutOfRangeException(nameof(postsPerPage), "PostsPerPage must be greater than zero");
 
-        if (tag == null)
-        {
-            var posts = _context.Posts
-                .Include(x => x.HeaderImage)
-                .Include(x => x.PostTags)
-                .Where(x => x.Blog == _lazyBlog.Value &&
-                            (x.ShowState == ShowStateDb.Blog || x.ShowState == ShowStateDb.BlogAndMenu || x.ShowState == ShowStateDb.BlogAndFooter))
-                .OrderBy(x => x.Order).ThenByDescending(x => x.PublishedAt)
-                .Skip((currentPage - 1) * postsPerPage)
-                .Take(postsPerPage);
-            return posts.Select(x => x.ToModel());
-        }
-        else
-        {
-            var posts = _context.Posts
-                .Include(x => x.HeaderImage)
-                .Include(x => x.PostTags)
-                .Where(x => x.Blog == _lazyBlog.Value && x.PostTags.Any(y => y.Title == tag) &&
-                            (x.ShowState == ShowStateDb.Blog || x.ShowState == ShowStateDb.BlogAndMenu || x.ShowState == ShowStateDb.BlogAndFooter))
-                .OrderBy(x => x.Order).ThenByDescending(x => x.PublishedAt)
-                .Skip((currentPage - 1) * postsPerPage)
-                .Take(postsPerPage);
-            return posts.Select(x => x.ToModel());
-        }
+        return posts.Include(x => x.HeaderImage)
+            .Include(x => x.PostTags)
+            .OrderBy(x => x.Order).ThenByDescending(x => x.PublishedAt)
+            .Skip((currentPage - 1) * postsPerPage)
+            .Take(postsPerPage)
+            .Select(x => x.ToModel());
+    }
+
+    public Task<List<PostTagUsage>> GetPostTagUsageAsync(CancellationToken cancellationToken) => VisibleBlogPosts()
+        .SelectMany(post => post.PostTags, (post, tag) => new { post.Id, tag.Title })
+        .Where(tag => !string.IsNullOrWhiteSpace(tag.Title))
+        .Distinct()
+        .GroupBy(tag => tag.Title)
+        .OrderBy(group => group.Key)
+        .Select(group => new PostTagUsage(group.Key, group.Count()))
+        .ToListAsync(cancellationToken);
+
+    private IQueryable<PostDb> VisibleBlogPosts(string? tag = null)
+    {
+        var blog = _lazyBlog.Value ?? throw new InvalidOperationException($"Configured blog {_blogId.Id} cannot be found");
+
+        var posts = _context.Posts.Where(post => post.Blog == blog &&
+            (post.ShowState == ShowStateDb.Blog || post.ShowState == ShowStateDb.BlogAndMenu || post.ShowState == ShowStateDb.BlogAndFooter));
+
+        return tag == null ? posts : posts.Where(post => post.PostTags.Any(postTag => postTag.Title == tag));
     }
 
     /// <summary>
@@ -187,6 +180,12 @@ public class BlogEngineReadRepository
 
         return result.Select(x => x.ToModel()).ToList();
     }
+
+    public Task<List<PostImageOption>> GetImageOptionsAsync(CancellationToken cancellationToken) => _context.PostImages
+        .Where(image => image.Blog == _lazyBlog.Value)
+        .OrderBy(image => image.Name)
+        .Select(image => new PostImageOption(image.UniqueId, image.Name, image.AltText))
+        .ToListAsync(cancellationToken);
 
     public async Task<IEnumerable<Post>> GetAllPosts()
     {

@@ -63,6 +63,7 @@
                             <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="ordered-list">Numbered list</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="quote">Quote</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="code">Code</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-image-open aria-haspopup="dialog" aria-controls="markdown-image-dialog">Image</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="gist">GitHub Gist</button>
                         </div>
                         <textarea asp-for="Post.MdPreview" class="form-control" rows="10" cols="60" data-markdown-input data-markdown-source></textarea>
@@ -100,6 +101,7 @@
                             <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="ordered-list">Numbered list</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="quote">Quote</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="code">Code</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-image-open aria-haspopup="dialog" aria-controls="markdown-image-dialog">Image</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary" data-markdown-command="gist">GitHub Gist</button>
                         </div>
                         <textarea asp-for="Post.MdContent" class="form-control" rows="30" cols="60" data-markdown-input data-markdown-source></textarea>
@@ -122,11 +124,7 @@
                     <div class="form-text">Embed one file from a GitHub Gist with <code>:::gist &lt;gist-id&gt; user=&lt;username&gt; file=&lt;filename&gt; :::</code>.</div>
                     <span asp-validation-for="Post.MdContent" class="text-danger"></span>
                 </div>
-                <div class="form-group">
-                    <label asp-for="Post.HeaderImage" class="control-label"></label>
-                    <input asp-for="Post.HeaderImage" class="form-control" />
-                    <span asp-validation-for="Post.HeaderImage" class="text-danger"></span>
-                </div>
+                <partial name="_HeaderImagePicker" model="@(new HeaderImagePickerModel(Model.Post, Model.ImageOptions))" />
                 <div class="form-group">
                     <label asp-for="Post.Tags" class="control-label"></label>
                     <input asp-for="Post.Tags" class="form-control" />
@@ -143,9 +141,12 @@
     </div>
 </form>
 
+<partial name="_MarkdownImageDialog" model="Model.ImageOptions" />
+
 @section Scripts {
     @{
         await Html.RenderPartialAsync("_ValidationScriptsPartial");
     }
     <script src="~/js/markdown-editor.js" asp-append-version="true"></script>
+    <script src="~/js/header-image-picker.js" asp-append-version="true"></script>
 }

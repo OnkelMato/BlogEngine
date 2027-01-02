@@ -26,13 +26,19 @@ public static class DbSetPostExtensions
     }
 
     public static void AddFooterLink(this DbSet<PostDb> source, BlogDb blog, Guid id, string title, string link,
-        int order = 10000)
+        int order = 10000) => AddLink(source, blog, id, title, link, ShowStateDb.LinkAndFooter, order);
+
+    public static void AddMenuLink(this DbSet<PostDb> source, BlogDb blog, Guid id, string title, string link,
+        int order = 10000) => AddLink(source, blog, id, title, link, ShowStateDb.LinkAndMenu, order);
+
+    private static void AddLink(DbSet<PostDb> source, BlogDb blog, Guid id, string title, string link,
+        ShowStateDb showState, int order)
     {
         var post = new PostDb()
         {
             Title = title,
             MdPreview = link,
-            ShowState = ShowStateDb.LinkAndFooter,
+            ShowState = showState,
             CreatedAt = DateTime.Now,
             UpdatedAt = DateTime.Now,
             PublishedAt = DateTime.Now,
