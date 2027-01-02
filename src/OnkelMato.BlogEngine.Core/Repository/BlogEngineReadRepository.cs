@@ -91,6 +91,30 @@ public class BlogEngineReadRepository
         .Select(group => new PostTagUsage(group.Key, group.Count()))
         .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<string>> GetPublishedTagsAsync(CancellationToken cancellationToken)
+    {
+        // Preserve the casing from the first post in feed order, using the same comparer across databases.
+        var titles = await VisibleBlogPosts()
+            .SelectMany(post => post.PostTags, (post, tag) => new
+            {
+                post.Order,
+                post.PublishedAt,
+                PostId = post.Id,
+                TagId = tag.Id,
+                tag.Title
+            })
+            .OrderBy(item => item.Order)
+            .ThenByDescending(item => item.PublishedAt)
+            .ThenBy(item => item.PostId)
+            .ThenBy(item => item.TagId)
+            .Select(item => item.Title)
+            .ToListAsync(cancellationToken);
+
+        return titles.Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(title => title, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
     private IQueryable<PostDb> VisibleBlogPosts(string? tag = null)
     {
         var blog = _lazyBlog.Value ?? throw new InvalidOperationException($"Configured blog {_blogId.Id} cannot be found");

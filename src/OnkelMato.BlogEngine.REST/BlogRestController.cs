@@ -138,11 +138,7 @@ public sealed class BlogRestController : ControllerBase
         var guard = GuardPublic(blogId);
         if (guard != null) return guard;
 
-        var tags = (await ReadRepository(blogId).GetAllPosts(cancellationToken))
-            .Where(post => post.ShowState.AppearsInBlogFeed())
-            .SelectMany(x => x.PostTags)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(x => x, StringComparer.OrdinalIgnoreCase);
+        var tags = await ReadRepository(blogId).GetPublishedTagsAsync(cancellationToken);
         return Ok(tags);
     }
 

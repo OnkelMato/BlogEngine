@@ -97,9 +97,8 @@ public sealed class BlogEngineMcpTools
         IOptionsMonitor<BlogConfiguration> blogOptions,
         CancellationToken cancellationToken = default)
     {
-        var posts = await ReadRepository(repositories, blogId, blogOptions.CurrentValue).GetAllPosts(cancellationToken);
-        return posts.Where(post => post.ShowState.AppearsInBlogFeed()).SelectMany(x => x.PostTags)
-            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
+        var repository = ReadRepository(repositories, blogId, blogOptions.CurrentValue);
+        return await repository.GetPublishedTagsAsync(cancellationToken);
     }
 
     [McpServerTool(Name = "list_images"), Description("Lists image metadata. Without administration, only published images are returned.")]
