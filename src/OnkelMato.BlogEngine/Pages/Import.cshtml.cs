@@ -154,17 +154,16 @@ public class ImportModel(
                 throw new Exception($"Form Type {FormType} not defined");
         }
 
-        // clear blog is explicitly selected
-        if (clearBlog)
-            await importExportRepository.ClearBlog();
-
-        // deserialize and import
         BlogExportModel importModel;
         try
         {
-            importModel = JsonSerializer.Deserialize<BlogExportModel>(importModelJson!) ?? throw new ArgumentNullException(nameof(importModelJson));
+            importModel = JsonSerializer.Deserialize<BlogExportModel>(importModelJson ?? string.Empty)
+                ?? throw new JsonException("Import document is empty.");
+            if (importModel.Posts is null || importModel.PostImages is null ||
+                importModel.Posts.Any(post => post is null) || importModel.PostImages.Any(image => image is null))
+                throw new JsonException("Posts and images must be arrays of import records.");
         }
-        catch (Exception e)
+        catch (JsonException e)
         {
             TempData["StatusMessage"] = "Import failed. Cannot deserialize blog export data. Error: " + e.Message;
             return Page();
@@ -175,11 +174,13 @@ public class ImportModel(
             var blogImportId = await mgmtRepository.DoImportAsNewBlog(importModel);
             return Redirect("/?blogId=" + blogImportId);
         }
+
+        if (clearBlog)
+            await importExportRepository.ReplaceBlogAsync(importModel);
         else
-        {
             await importExportRepository.DoImportBlog(importModel);
-            return Redirect("/");
-        }
+
+        return Redirect("/");
 
     }
 

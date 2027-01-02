@@ -42,12 +42,14 @@ public class BlogEngineMgmtRepository
 
     public async Task<Guid> DoImportAsNewBlog(BlogExportModel blogExport)
     {
-        var newBlog = await CreateBlog(Guid.NewGuid());
-
-        var repo = new BlogEngineImportExportRepository(_context, new StaticBlogIdProvider(newBlog));
-        await repo.DoImportBlog(blogExport);
-
-        return newBlog;
+        var blogId = Guid.NewGuid();
+        await BlogEngineImportExportRepository.RunImportTransactionAsync(_context, async () =>
+        {
+            await CreateBlog(blogId);
+            var repository = new BlogEngineImportExportRepository(_context, new StaticBlogIdProvider(blogId));
+            await repository.DoImportBlog(blogExport);
+        });
+        return blogId;
     }
 
     public async Task<Guid> CreateBlog(Guid id)
