@@ -1,4 +1,5 @@
 ﻿using OnkelMato.BlogEngine.Core.Model;
+using OnkelMato.BlogEngine.Core.Service;
 
 namespace OnkelMato.BlogEngine.Pages.PostAdmin;
 
@@ -23,6 +24,11 @@ public static class PostModelExtensions
             PublicLink = publicLink,
         };
     }
+
+    internal static PostWriteInput ToWriteInput(this PostModel model) =>
+        new(model.Title, model.MdPreview, model.MdContent, model.ShowState.ToShowState(),
+            model.PublishedAt, model.Order, model.HeaderImage,
+            model.Tags?.Split(',').Select(tag => tag.Trim()));
 
     public static Post FromModel(this PostModel postModel, PostImage? headerImage, IEnumerable<string> tags)
     {

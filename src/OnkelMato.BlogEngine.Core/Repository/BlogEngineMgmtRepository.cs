@@ -42,15 +42,17 @@ public class BlogEngineMgmtRepository
 
     public async Task<Guid> DoImportAsNewBlog(BlogExportModel blogExport)
     {
-        var newBlog = await CreateBlog(Guid.NewGuid());
-
-        var repo = new BlogEngineImportExportRepository(_context, new StaticBlogIdProvider(newBlog));
-        await repo.DoImportBlog(blogExport);
-
-        return newBlog;
+        var blogId = Guid.NewGuid();
+        await BlogEngineImportExportRepository.RunImportTransactionAsync(_context, async () =>
+        {
+            await CreateBlog(blogId);
+            var repository = new BlogEngineImportExportRepository(_context, new StaticBlogIdProvider(blogId));
+            await repository.DoImportBlog(blogExport);
+        });
+        return blogId;
     }
 
-    public async Task<Guid> CreateBlog(Guid id)
+    public async Task<Guid> CreateBlog(Guid id, CancellationToken cancellationToken = default)
     {
         if (id == Guid.Empty) return id;
 
@@ -73,7 +75,7 @@ public class BlogEngineMgmtRepository
         _context.Posts.AddFooter(blog, Guid.Parse("1B5FBEA4-10FE-46DD-AC59-7573F54DFDBB"), "Legal Notice", "## Legal Notice", 15100);
         _context.Posts.AddFooter(blog, Guid.Parse("D20F7182-1CB6-4A22-AD20-3B49B47D391F"), "Data Protection", "## Data protection", 15000);
 
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync(cancellationToken);
 
         return id;
     }
@@ -89,8 +91,11 @@ public class BlogEngineMgmtRepository
         return _context.Blogs.Any(x => x.UniqueId == blogId);
     }
 
+    public Task<bool> HasBlogAsync(Guid blogId, CancellationToken cancellationToken) =>
+        _context.Blogs.AnyAsync(blog => blog.UniqueId == blogId, cancellationToken);
+
     public async Task<Blog?> GetFirstBlogOrDefault()
     {
-        return (await _context.Blogs.OrderBy(x => x.CreatedAt).FirstOrDefaultAsync())?.ToModel();
+        return (await _context.Blogs.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).FirstOrDefaultAsync())?.ToModel();
     }
 }
