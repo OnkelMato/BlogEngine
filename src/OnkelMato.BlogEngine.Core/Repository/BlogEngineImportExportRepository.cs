@@ -53,7 +53,7 @@ public class BlogEngineImportExportRepository
     public async Task DoImportBlog(BlogExportModel blogExport)
     {
         var blog = await FindBlogAsync();
-        var blogNameExists = _context.Blogs.Any(x => x.Title == blogExport.Title && x.UniqueId != blog.UniqueId);
+        var blogNameExists = await _context.Blogs.AnyAsync(x => x.Title == blogExport.Title && x.UniqueId != blog.UniqueId);
         var blogAlternateName = $"{blogExport.Title} ({_blogId.Id})";
 
         // in case only a post or image was exported, the export values will be null.
