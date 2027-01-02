@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol;
@@ -15,6 +16,7 @@ using OnkelMato.BlogEngine.Core.Configuration;
 using OnkelMato.BlogEngine.Core.Model;
 using OnkelMato.BlogEngine.Core.Repository;
 using OnkelMato.BlogEngine.Core.Repository.Model;
+using OnkelMato.BlogEngine.Core.Service;
 
 namespace OnkelMato.BlogEngine.MCP;
 
@@ -66,12 +68,13 @@ public sealed class BlogEngineMcpTools
         [Description("The required unique ID of the blog.")] Guid blogId,
         [Description("The unique ID of the post.")] Guid postId,
         IBlogEngineRepositoryFactory repositories,
-        IOptionsMonitor<BlogConfiguration> blogOptions)
+        IOptionsMonitor<BlogConfiguration> blogOptions,
+        CancellationToken cancellationToken = default)
     {
         var settings = blogOptions.CurrentValue;
         var repository = ReadRepository(repositories, blogId, settings);
-        var post = await repository.PostAsync(postId) ?? throw new McpException($"Post {postId} was not found.");
-        if (!IsPublic(post) && !settings.AllowAdministration)
+        var post = await repository.PostAsync(postId, cancellationToken) ?? throw new McpException($"Post {postId} was not found.");
+        if (!post.ShowState.AppearsInBlogFeed() && !settings.AllowAdministration)
             throw new McpException($"Post {postId} was not found.");
         return ToPost(post);
     }
@@ -80,21 +83,22 @@ public sealed class BlogEngineMcpTools
     public static async Task<IReadOnlyList<PostSummary>> ListAdminPosts(
         [Description("The required unique ID of the blog.")] Guid blogId,
         IBlogEngineRepositoryFactory repositories,
-        IOptionsMonitor<BlogConfiguration> blogOptions)
+        IOptionsMonitor<BlogConfiguration> blogOptions,
+        CancellationToken cancellationToken = default)
     {
         var settings = RequireAdmin(repositories, blogId, blogOptions.CurrentValue);
-        return (await ReadRepository(repositories, blogId, settings).GetAllPosts()).Select(ToPost).ToArray();
+        return (await ReadRepository(repositories, blogId, settings).GetAllPosts(cancellationToken)).Select(ToPost).ToArray();
     }
 
     [McpServerTool(Name = "list_tags"), Description("Lists tags used by published posts.")]
     public static async Task<IReadOnlyList<string>> ListTags(
         [Description("The required unique ID of the blog.")] Guid blogId,
         IBlogEngineRepositoryFactory repositories,
-        IOptionsMonitor<BlogConfiguration> blogOptions)
+        IOptionsMonitor<BlogConfiguration> blogOptions,
+        CancellationToken cancellationToken = default)
     {
-        var posts = await ReadRepository(repositories, blogId, blogOptions.CurrentValue).GetAllPosts();
-        return posts.Where(IsPublic).SelectMany(x => x.PostTags)
-            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
+        var repository = ReadRepository(repositories, blogId, blogOptions.CurrentValue);
+        return await repository.GetPublishedTagsAsync(cancellationToken);
     }
 
     [McpServerTool(Name = "list_images"), Description("Lists image metadata. Without administration, only published images are returned.")]
@@ -151,30 +155,16 @@ public sealed class BlogEngineMcpTools
         [Description("Display order. Smaller values appear first.")] int order,
         [Description("Optional header image ID from this blog.")] Guid? headerImageId,
         [Description("Post tags.")] string[]? postTags,
+        PostWriter postWriter,
         IBlogEngineRepositoryFactory repositories,
-        IOptionsMonitor<BlogConfiguration> blogOptions)
+        IOptionsMonitor<BlogConfiguration> blogOptions,
+        CancellationToken cancellationToken = default)
     {
-        var settings = RequireAdmin(repositories, blogId, blogOptions.CurrentValue);
-        var showStateValue = (ShowState)showState;
-        if (!Enum.IsDefined(showStateValue)) throw new McpException("Invalid showState value.");
-        var headerImage = await ResolveHeaderImage(repositories, blogId, headerImageId, settings);
-        if (headerImageId.HasValue && headerImage == null)
-            throw new McpException("headerImageId does not belong to this blog.");
-
-        var post = new Post
-        {
-            Title = title,
-            MdPreview = mdPreview,
-            MdContent = mdContent,
-            ShowState = showStateValue,
-            PublishedAt = publishedAt ?? DateTime.Now,
-            Order = order,
-            HeaderImage = headerImage,
-            PostTags = (postTags ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
-        };
-        var result = await EditRepository(repositories, blogId, settings).AddPost(post);
-        if (result.IsFailure) throw new McpException(result.ErrorMessage ?? "Post could not be created.");
-        return ToPost(post);
+        RequireAdmin(repositories, blogId, blogOptions.CurrentValue);
+        var input = new PostWriteInput(title, mdPreview, mdContent, (ShowState)showState,
+            publishedAt ?? DateTime.Now, order, headerImageId, postTags);
+        var result = await postWriter.CreateAsync(blogId, input, cancellationToken);
+        return ToPost(result.Post ?? throw new McpException(result.Message!));
     }
 
     [McpServerTool(Name = "update_post"), Description("Replaces post content and metadata. Requires Blog:AllowAdministration=true.")]
@@ -189,29 +179,16 @@ public sealed class BlogEngineMcpTools
         [Description("Display order. Smaller values appear first.")] int order,
         [Description("Optional header image ID from this blog.")] Guid? headerImageId,
         [Description("Post tags.")] string[]? postTags,
+        PostWriter postWriter,
         IBlogEngineRepositoryFactory repositories,
-        IOptionsMonitor<BlogConfiguration> blogOptions)
+        IOptionsMonitor<BlogConfiguration> blogOptions,
+        CancellationToken cancellationToken = default)
     {
-        var settings = RequireAdmin(repositories, blogId, blogOptions.CurrentValue);
-        var showStateValue = (ShowState)showState;
-        if (!Enum.IsDefined(showStateValue)) throw new McpException("Invalid showState value.");
-        var repository = ReadRepository(repositories, blogId, settings);
-        var post = await repository.PostAsync(postId) ?? throw new McpException($"Post {postId} was not found.");
-        var headerImage = await ResolveHeaderImage(repositories, blogId, headerImageId, settings);
-        if (headerImageId.HasValue && headerImage == null)
-            throw new McpException("headerImageId does not belong to this blog.");
-
-        post.Title = title;
-        post.MdPreview = mdPreview;
-        post.MdContent = mdContent;
-        post.ShowState = showStateValue;
-        post.PublishedAt = publishedAt;
-        post.Order = order;
-        post.HeaderImage = headerImage;
-        post.PostTags = (postTags ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var result = await EditRepository(repositories, blogId, settings).UpdatePost(post);
-        if (result.IsFailure) throw new McpException(result.ErrorMessage ?? "Post could not be updated.");
-        return ToPost(post);
+        RequireAdmin(repositories, blogId, blogOptions.CurrentValue);
+        var input = new PostWriteInput(title, mdPreview, mdContent, (ShowState)showState,
+            publishedAt, order, headerImageId, postTags);
+        var result = await postWriter.UpdateAsync(blogId, postId, input, cancellationToken);
+        return ToPost(result.Post ?? throw new McpException(result.Message!));
     }
 
     [McpServerTool(Name = "delete_post"), Description("Deletes a post. Requires Blog:AllowAdministration=true.")]
@@ -219,10 +196,11 @@ public sealed class BlogEngineMcpTools
         [Description("The required unique ID of the blog.")] Guid blogId,
         [Description("The unique ID of the post.")] Guid postId,
         IBlogEngineRepositoryFactory repositories,
-        IOptionsMonitor<BlogConfiguration> blogOptions)
+        IOptionsMonitor<BlogConfiguration> blogOptions,
+        CancellationToken cancellationToken = default)
     {
         var settings = RequireAdmin(repositories, blogId, blogOptions.CurrentValue);
-        var post = await ReadRepository(repositories, blogId, settings).PostAsync(postId)
+        var post = await ReadRepository(repositories, blogId, settings).PostAsync(postId, cancellationToken)
                    ?? throw new McpException($"Post {postId} was not found.");
         await EditRepository(repositories, blogId, settings).Delete(post);
         return $"Post {postId} deleted.";
@@ -357,11 +335,6 @@ public sealed class BlogEngineMcpTools
         if (!settings.AllowAdministration) throw new McpException("Administration is disabled.");
         return repositories.Edit(blogId);
     }
-
-    private static async Task<PostImage?> ResolveHeaderImage(IBlogEngineRepositoryFactory repositories, Guid blogId, Guid? imageId, BlogConfiguration settings) =>
-        imageId.HasValue ? await ReadRepository(repositories, blogId, settings).PostImageAsync(imageId.Value) : null;
-
-    private static bool IsPublic(Post post) => post.ShowState is ShowState.Blog or ShowState.BlogAndMenu or ShowState.BlogAndFooter;
 
     private static PostSummary ToPost(Post post) => new(
         post.UniqueId, post.Title, post.MdPreview, post.MdContent, post.ShowState, post.CreatedAt,

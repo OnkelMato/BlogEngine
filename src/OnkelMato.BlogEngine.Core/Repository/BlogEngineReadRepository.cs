@@ -17,6 +17,16 @@ namespace OnkelMato.BlogEngine.Core.Repository;
 /// access should be managed externally if required.</remarks>
 public class BlogEngineReadRepository
 {
+    private static readonly ShowStateDb[] BlogFeedStates = Enum.GetValues<ShowState>()
+        .Where(state => state.AppearsInBlogFeed())
+        .Select(state => state.FromModel())
+        .ToArray();
+
+    private static readonly Regex ImageReferencePattern = new(
+        @"image\?id=([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking,
+        TimeSpan.FromMilliseconds(100));
+
     private readonly BlogEngineContext _context;
     private readonly IBlogIdProvider _blogId;
     private readonly Lazy<BlogDb?> _lazyBlog;
@@ -86,12 +96,35 @@ public class BlogEngineReadRepository
         .Select(group => new PostTagUsage(group.Key, group.Count()))
         .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<string>> GetPublishedTagsAsync(CancellationToken cancellationToken)
+    {
+        // Preserve the casing from the first post in feed order, using the same comparer across databases.
+        var titles = await VisibleBlogPosts()
+            .SelectMany(post => post.PostTags, (post, tag) => new
+            {
+                post.Order,
+                post.PublishedAt,
+                PostId = post.Id,
+                TagId = tag.Id,
+                tag.Title
+            })
+            .OrderBy(item => item.Order)
+            .ThenByDescending(item => item.PublishedAt)
+            .ThenBy(item => item.PostId)
+            .ThenBy(item => item.TagId)
+            .Select(item => item.Title)
+            .ToListAsync(cancellationToken);
+
+        return titles.Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(title => title, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
     private IQueryable<PostDb> VisibleBlogPosts(string? tag = null)
     {
         var blog = _lazyBlog.Value ?? throw new InvalidOperationException($"Configured blog {_blogId.Id} cannot be found");
 
-        var posts = _context.Posts.Where(post => post.Blog == blog &&
-            (post.ShowState == ShowStateDb.Blog || post.ShowState == ShowStateDb.BlogAndMenu || post.ShowState == ShowStateDb.BlogAndFooter));
+        var posts = _context.Posts.Where(post => post.Blog == blog && BlogFeedStates.Contains(post.ShowState));
 
         return tag == null ? posts : posts.Where(post => post.PostTags.Any(postTag => postTag.Title == tag));
     }
@@ -100,14 +133,16 @@ public class BlogEngineReadRepository
     /// Retrieves a post with the specified unique identifier for the current blog, including its header image.
     /// </summary>
     /// <param name="id">The unique identifier of the post to retrieve.</param>
+    /// <param name="cancellationToken">The token used to cancel the query.</param>
     /// <returns>A <see cref="Post"/> object representing the post with the specified identifier, or <see langword="null"/> if no
     /// matching post is found.</returns>
-    public async Task<Post?> PostAsync(Guid id)
+    public async Task<Post?> PostAsync(Guid id, CancellationToken cancellationToken = default)
     {
+        var blogId = _blogId.Id;
         var result = await _context.Posts
             .Include(x => x.HeaderImage)
             .Include(x => x.PostTags)
-            .SingleOrDefaultAsync(x => x.Blog == _lazyBlog.Value && x.UniqueId == id);
+            .SingleOrDefaultAsync(x => x.Blog.UniqueId == blogId && x.UniqueId == id, cancellationToken);
 
         return result?.ToModel();
     }
@@ -155,20 +190,26 @@ public class BlogEngineReadRepository
     /// </summary>
     /// <param name="imageId"></param>
     /// <returns>A <see cref="PostImage"/> object representing the image if found; otherwise, <see langword="null"/>.</returns>
-    public async Task<PostImage?> PostImageAsync(Guid imageId)
+    public async Task<PostImage?> PostImageAsync(Guid imageId, CancellationToken cancellationToken = default)
     {
-        return (await _context.PostImages.SingleOrDefaultAsync(x => x.UniqueId == imageId && x.Blog == _lazyBlog.Value))?.ToModel();
+        var blogId = _blogId.Id;
+        var image = await _context.PostImages.SingleOrDefaultAsync(
+            image => image.UniqueId == imageId && image.Blog.UniqueId == blogId, cancellationToken);
+        return image?.ToModel();
     }
 
-    public async Task<Blog?> GetEntireBlog()
+    public async Task<Blog?> GetEntireBlog(CancellationToken cancellationToken = default)
     {
+        var blogId = _blogId.Id;
         var result = await _context.Blogs
+            .AsSplitQuery()
             .Include(x => x.Posts)
                 .ThenInclude(h => h.HeaderImage)
             .Include(x => x.Posts)
                 .ThenInclude(h => h.PostTags)
             .Include(x => x.PostImages)
-            .FirstOrDefaultAsync(m => m.UniqueId == _lazyBlog.Value!.UniqueId);
+            .OrderBy(blog => blog.Id)
+            .FirstOrDefaultAsync(blog => blog.UniqueId == blogId, cancellationToken);
         return result?.ToModel();
     }
 
@@ -187,37 +228,48 @@ public class BlogEngineReadRepository
         .Select(image => new PostImageOption(image.UniqueId, image.Name, image.AltText))
         .ToListAsync(cancellationToken);
 
-    public async Task<IEnumerable<Post>> GetAllPosts()
+    public async Task<IEnumerable<Post>> GetAllPosts(CancellationToken cancellationToken = default)
     {
-        var posts = _context.Posts
-            .Include(x => x.HeaderImage)
-            .Include(x => x.PostTags)
-            .Where(x => x.Blog == _lazyBlog.Value)
-            .OrderBy(x => x.Order).ThenByDescending(x => x.PublishedAt);
-
-        return posts.Select(x => x.ToModel()).ToArray();
+        var blogId = _blogId.Id;
+        return await _context.Posts
+            .Include(post => post.HeaderImage)
+            .Include(post => post.PostTags)
+            .Where(post => post.Blog.UniqueId == blogId)
+            .OrderBy(post => post.Order).ThenByDescending(post => post.PublishedAt)
+            .Select(post => post.ToModel())
+            .ToArrayAsync(cancellationToken);
     }
 
-    public async Task<IEnumerable<PostImage>> GetPostImagesUsedInPosts(params Post[] post)
+    public Task<IEnumerable<PostImage>> GetPostImagesUsedInPosts(params Post[] posts) =>
+        GetPostImagesUsedInPostsAsync(posts, CancellationToken.None);
+
+    public async Task<IEnumerable<PostImage>> GetPostImagesUsedInPostsAsync(
+        IEnumerable<Post> posts, CancellationToken cancellationToken)
     {
         var result = new List<PostImage>();
-        var regex = new Regex(@"([Ii][Mm][Aa][Gg][Ee]\?[Ii][Dd]=([0-9A-Fa-f]{8}[-][0-9A-Fa-f]{4}[-][0-9A-Fa-f]{4}[-][0-9A-Fa-f]{4}[-][0-9A-Fa-f]{12}))");
-        var regexPrefix = "image?id=".Length;
-        foreach (var model in post)
+        var blogId = _blogId.Id;
+        foreach (var post in posts)
         {
-            var imagesForPosts = regex
-                .Matches(model.MdContent ?? string.Empty)
-                .Concat(regex.Matches(model.MdPreview))
-                .Select(x => x.Value.Substring(regexPrefix))
+            var imageIds = ImageReferencePattern.Matches(post.MdContent ?? string.Empty)
+                .Concat(ImageReferencePattern.Matches(post.MdPreview))
+                .Select(match => Guid.Parse(match.Groups[1].Value))
                 .Distinct()
-                .Select(Guid.Parse)
-                .Select(x => _context.PostImages.FirstOrDefault(y => y.UniqueId == x && y.Blog == _lazyBlog.Value))
-                .Where(x => x is not null)
-                .Select(x => x!.ToModel());
+                .ToArray();
 
-            result.AddRange(imagesForPosts);
+            if (imageIds.Length == 0)
+                continue;
+
+            var images = await _context.PostImages
+                .Where(image => image.Blog.UniqueId == blogId && imageIds.Contains(image.UniqueId))
+                .ToListAsync(cancellationToken);
+            var imagesById = images.ToLookup(image => image.UniqueId);
+            foreach (var id in imageIds)
+            {
+                if (imagesById[id].FirstOrDefault() is { } image)
+                    result.Add(image.ToModel());
+            }
         }
 
-        return result.ToArray();
+        return result;
     }
 }

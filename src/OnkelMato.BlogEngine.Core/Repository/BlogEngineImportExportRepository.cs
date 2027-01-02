@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using OnkelMato.BlogEngine.Core.Database;
 using OnkelMato.BlogEngine.Core.Database.Entity;
 using OnkelMato.BlogEngine.Core.Model;
@@ -10,7 +11,6 @@ public class BlogEngineImportExportRepository
 {
     private readonly BlogEngineContext _context;
     private readonly IBlogIdProvider _blogId;
-    private readonly Lazy<BlogDb?> _lazyBlog;
 
     public BlogEngineImportExportRepository(
         BlogEngineContext context,
@@ -18,22 +18,42 @@ public class BlogEngineImportExportRepository
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
         _blogId = blogId;
-
-        _lazyBlog = new Lazy<BlogDb?>(() =>
-        {
-            var blog = _context.Blogs.FirstOrDefault(x => x.UniqueId == blogId.Id);
-
-            return blog;
-        });
     }
 
-    // todo caching here
-    public Blog Blog => _lazyBlog.Value!.ToModel();
+    public Blog Blog => _context.Blogs.First(blog => blog.UniqueId == _blogId.Id).ToModel();
+
+    private async Task<BlogDb> FindBlogAsync() =>
+        await _context.Blogs.FirstOrDefaultAsync(blog => blog.UniqueId == _blogId.Id)
+        ?? throw new InvalidOperationException("Blog not found.");
+
+    public Task ReplaceBlogAsync(BlogExportModel blogExport) =>
+        RunImportTransactionAsync(_context, async () =>
+        {
+            await ClearBlog();
+            // Flush deletions before importing so the export can reuse IDs and unique names.
+            await _context.SaveChangesAsync();
+            await DoImportBlog(blogExport);
+        });
+
+    internal static async Task RunImportTransactionAsync(BlogEngineContext context, Func<Task> import)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        try
+        {
+            await import();
+            await transaction.CommitAsync();
+        }
+        catch
+        {
+            context.ChangeTracker.Clear();
+            throw;
+        }
+    }
 
     public async Task DoImportBlog(BlogExportModel blogExport)
     {
-        var blog = _lazyBlog.Value!;
-        var blogNameExists = _context.Blogs.Any(x => x.Title == blogExport.Title && x.UniqueId != blog.UniqueId);
+        var blog = await FindBlogAsync();
+        var blogNameExists = await _context.Blogs.AnyAsync(x => x.Title == blogExport.Title && x.UniqueId != blog.UniqueId);
         var blogAlternateName = $"{blogExport.Title} ({_blogId.Id})";
 
         // in case only a post or image was exported, the export values will be null.
@@ -43,23 +63,19 @@ public class BlogEngineImportExportRepository
             blog.Description = blogExport.Description;
             blog.UpdatedAt = DateTime.Now;
             blog.CreatedAt = blogExport.CreatedAt;
-
-            _context.Blogs.Update(blog);
         }
 
         foreach (var postImage in blogExport.PostImages)
-            DoImportPostImage(postImage);
-        //context.SaveChanges();
+            DoImportPostImage(blog, postImage);
 
         foreach (var post in blogExport.Posts)
-            DoImportPost(post);
+            DoImportPost(blog, post);
 
         await _context.SaveChangesAsync();
     }
 
-    private void DoImportPost(BlogExportModel.PostExportModel postExport)
+    private void DoImportPost(BlogDb blog, BlogExportModel.PostExportModel postExport)
     {
-        var blog = _lazyBlog.Value!;
         var postEntity = _context.Posts.SingleOrDefault(x => x.UniqueId == postExport.UniqueId && x.Blog == blog);
         var headerImage = _context.PostImages.Local.SingleOrDefault(x => x.UniqueId == postExport.HeaderImage && x.Blog == blog)
                           ?? _context.PostImages.SingleOrDefault(x => x.UniqueId == postExport.HeaderImage && x.Blog == blog);
@@ -96,10 +112,8 @@ public class BlogEngineImportExportRepository
         }
     }
 
-    private void DoImportPostImage(BlogExportModel.PostImageExportModel postImageExport)
+    private void DoImportPostImage(BlogDb blog, BlogExportModel.PostImageExportModel postImageExport)
     {
-        var blog = _lazyBlog.Value!;
-
         var postImageEntity = _context.PostImages.SingleOrDefault(x => x.UniqueId == postImageExport.UniqueId && x.Blog == blog);
         if (postImageEntity is null)
         {
@@ -133,14 +147,12 @@ public class BlogEngineImportExportRepository
 
     public async Task ClearBlog()
     {
-        foreach (var e in _context.PostImages.Where(x => x.Blog == _lazyBlog.Value))
-            _context.PostImages.Remove(e);
-
-        foreach (var e in _context.PostTags.Where(x => x.Blog == _lazyBlog.Value))
-            _context.PostTags.Remove(e);
-
-        foreach (var e in _context.Posts.Where(x => x.Blog == _lazyBlog.Value))
-            _context.Posts.Remove(e);
+        var blog = await FindBlogAsync();
+        var tags = await _context.PostTags.Where(tag => tag.Blog == blog).ToListAsync();
+        var posts = await _context.Posts.Where(post => post.Blog == blog).ToListAsync();
+        var images = await _context.PostImages.Where(image => image.Blog == blog).ToListAsync();
+        _context.PostTags.RemoveRange(tags);
+        _context.Posts.RemoveRange(posts);
+        _context.PostImages.RemoveRange(images);
     }
-
 }

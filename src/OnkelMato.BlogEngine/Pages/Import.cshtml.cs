@@ -1,7 +1,5 @@
 using JWT;
 using JWT.Algorithms;
-using JWT.Exceptions;
-using JWT.Serializers;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
@@ -14,6 +12,7 @@ using OnkelMato.BlogEngine.Core.Configuration;
 using OnkelMato.BlogEngine.Core.Repository;
 using OnkelMato.BlogEngine.Core.Repository.Model;
 using HashAlgorithmName = System.Security.Cryptography.HashAlgorithmName;
+using JwtHeaderDocument = System.Text.Json.JsonDocument;
 
 namespace OnkelMato.BlogEngine.Pages;
 
@@ -116,7 +115,9 @@ public class ImportModel(
                     stream.Position = 0;
                     var jwt = await new StreamReader(stream).ReadToEndAsync();
 
-                    importModelJson = await ImportJsonFromJwt(jwt);
+                    importModelJson = ImportJsonFromJwt(jwt);
+                    if (importModelJson is null)
+                        return Page();
                     break;
                 }
             // this is why I don't link to many language features. It makes reading complex when you are new to the code (and the syntactic sugar)
@@ -154,17 +155,16 @@ public class ImportModel(
                 throw new Exception($"Form Type {FormType} not defined");
         }
 
-        // clear blog is explicitly selected
-        if (clearBlog)
-            await importExportRepository.ClearBlog();
-
-        // deserialize and import
         BlogExportModel importModel;
         try
         {
-            importModel = JsonSerializer.Deserialize<BlogExportModel>(importModelJson!) ?? throw new ArgumentNullException(nameof(importModelJson));
+            importModel = JsonSerializer.Deserialize<BlogExportModel>(importModelJson ?? string.Empty)
+                ?? throw new JsonException("Import document is empty.");
+            if (importModel.Posts is null || importModel.PostImages is null ||
+                importModel.Posts.Any(post => post is null) || importModel.PostImages.Any(image => image is null))
+                throw new JsonException("Posts and images must be arrays of import records.");
         }
-        catch (Exception e)
+        catch (JsonException e)
         {
             TempData["StatusMessage"] = "Import failed. Cannot deserialize blog export data. Error: " + e.Message;
             return Page();
@@ -175,50 +175,59 @@ public class ImportModel(
             var blogImportId = await mgmtRepository.DoImportAsNewBlog(importModel);
             return Redirect("/?blogId=" + blogImportId);
         }
+
+        if (clearBlog)
+            await importExportRepository.ReplaceBlogAsync(importModel);
         else
-        {
             await importExportRepository.DoImportBlog(importModel);
-            return Redirect("/");
-        }
+
+        return Redirect("/");
 
     }
 
-    private async Task<string?> ImportJsonFromJwt(string token)
+    private string? ImportJsonFromJwt(string token)
     {
-        foreach (var certificateFile in imexConfiguration.CurrentValue.JwtPublicCertificates)
+        try
         {
-            try
+            var parts = new JwtParts(token);
+            var base64Url = new JwtBase64UrlEncoder();
+            using var header = JwtHeaderDocument.Parse(base64Url.Decode(parts.Header));
+            if (header.RootElement.ValueKind != JsonValueKind.Object ||
+                !header.RootElement.TryGetProperty("alg", out var algorithm) ||
+                algorithm.ValueKind != JsonValueKind.String ||
+                !algorithm.ValueEquals("RS256"))
             {
-                var cert = X509CertificateLoader.LoadCertificateFromFile(certificateFile);
-                IJsonSerializer serializer = new JsonNetSerializer();
-                IDateTimeProvider provider = new UtcDateTimeProvider();
-                IJwtValidator validator = new JwtValidator(serializer, provider);
-                IBase64UrlEncoder urlEncoder = new JwtBase64UrlEncoder();
-                IJwtAlgorithm algorithm = new RS256Algorithm(cert);
-                IJwtDecoder decoder = new JwtDecoder(serializer, validator, urlEncoder, algorithm);
+                TempData["StatusMessage"] = "The JWT must use RS256.";
+                return null;
+            }
 
-                var json = decoder.Decode(token, false);
-                var result = JsonSerializer.Deserialize<string>(json!);
+            // Existing exports contain a JSON string payload, so verify the signed bytes before reading it.
+            var signedBytes = Encoding.ASCII.GetBytes(parts.Header + "." + parts.Payload);
+            var signature = base64Url.Decode(parts.Signature);
+            foreach (var certificateFile in imexConfiguration.CurrentValue.JwtPublicCertificates)
+            {
+                using var certificate = X509CertificateLoader.LoadCertificateFromFile(certificateFile);
+                using var publicKey = certificate.GetRSAPublicKey();
+                if (publicKey is null || publicKey.KeySize < 2048)
+                    continue;
 
-                return result;
+                var verifier = new RS256Algorithm(publicKey);
+                if (verifier.Verify(signedBytes, signature))
+                {
+                    return JsonSerializer.Deserialize<string>(base64Url.Decode(parts.Payload))
+                        ?? throw new JsonException("Missing export document.");
+                }
             }
-            catch (TokenNotYetValidException)
-            {
-                TempData["StatusMessage"] = "The JWT token is not yet valid.";
-            }
-            catch (TokenExpiredException)
-            {
-                TempData["StatusMessage"] = "The JWT token has expired.";
-            }
-            catch (SignatureVerificationException)
-            {
-                TempData["StatusMessage"] = "The JWT signature is invalid.";
-            }
+
+            TempData["StatusMessage"] = "The JWT signature is invalid.";
+        }
+        catch (Exception exception) when (exception is ArgumentException or FormatException or JsonException)
+        {
+            TempData["StatusMessage"] = "The JWT export document is invalid.";
         }
 
         return null;
     }
-
 
     /// <summary>
     /// Imports the JSON from a remote URL.
@@ -231,17 +240,12 @@ public class ImportModel(
         // todo add secret validation
         try
         {
-            // in case of certificate validation disabled
-            var handler = new HttpClientHandler();
-
-            // todo fixme
-            // if (imexConfiguration.CurrentValue.ValidateCertificates)
-            handler.ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator;
-
-            var client = new HttpClient(handler);
-            using var response = await client.GetAsync(RemoteSyncUrl.TrimEnd('/') + "/Export?formType=jsonSync&secret=" + imexConfiguration.CurrentValue.BlogSyncSecret);
+            using var client = new HttpClient();
+            using var response = await client.GetAsync(
+                remoteSyncUrl.TrimEnd('/') + "/Export?formType=jsonSync&secret=" + imexConfiguration.CurrentValue.BlogSyncSecret,
+                HttpContext.RequestAborted);
             response.EnsureSuccessStatusCode();
-            var responseBody = await response.Content.ReadAsStringAsync();
+            var responseBody = await response.Content.ReadAsStringAsync(HttpContext.RequestAborted);
             return responseBody;
         }
         catch (Exception ex)

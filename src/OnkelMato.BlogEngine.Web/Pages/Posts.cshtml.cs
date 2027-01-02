@@ -1,9 +1,12 @@
 using System;
 using System.ComponentModel.DataAnnotations;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
 using OnkelMato.BlogEngine.Core.Configuration;
+using OnkelMato.BlogEngine.Core.Model;
 using OnkelMato.BlogEngine.Core.Repository;
 using OnkelMato.BlogEngine.Core.Service;
 
@@ -39,19 +42,16 @@ public class PostsModel(
     [BindProperty(SupportsGet = true)]
     public Guid Id { get; set; } = Guid.Empty;
 
-    // todo change to async
-    public IActionResult OnGet()
+    public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken = default)
     {
-        // get post data
-        var dbPost = _readRepository.PostAsync(Id).Result;
+        var dbPost = await _readRepository.PostAsync(Id, cancellationToken);
         if (dbPost == null)
         {
             TempData["StatusMessage"] = "Post does not exist. Sending you back to index page.";
             return RedirectToPage(nameof(Index));
         }
 
-        // check if post is published. Only show unpublished posts when administration is allowed
-        if (dbPost.ShowState == Core.Model.ShowState.None && !AllowBlogAdministration)
+        if (!dbPost.ShowState.CanReadOnWebsite(AllowBlogAdministration))
             return NotFound($"Post {Id} is in draft mode.");
 
         Post = new PostModel()

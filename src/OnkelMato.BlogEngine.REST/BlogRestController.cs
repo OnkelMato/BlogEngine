@@ -11,6 +11,7 @@ using OnkelMato.BlogEngine.Core.Configuration;
 using OnkelMato.BlogEngine.Core.Model;
 using OnkelMato.BlogEngine.Core.Repository;
 using OnkelMato.BlogEngine.Core.Repository.Model;
+using OnkelMato.BlogEngine.Core.Service;
 
 namespace OnkelMato.BlogEngine.REST;
 
@@ -89,16 +90,17 @@ public sealed class BlogRestController : ControllerBase
     /// <summary>Returns a published post by ID.</summary>
     /// <param name="blogId">The unique ID of the blog.</param>
     /// <param name="postId">The unique ID of the post.</param>
+    /// <param name="cancellationToken">The token used to cancel the query.</param>
     /// <response code="200">Returns the post, including its Markdown fields.</response>
     /// <response code="404">REST is disabled, the blog or post does not exist, or the post is not publicly visible.</response>
     [HttpGet("posts/{postId:guid}")]
-    public async Task<IActionResult> GetPost(Guid blogId, Guid postId)
+    public async Task<IActionResult> GetPost(Guid blogId, Guid postId, CancellationToken cancellationToken = default)
     {
         var guard = GuardPublic(blogId);
         if (guard != null) return guard;
 
-        var post = await ReadRepository(blogId).PostAsync(postId);
-        return post == null || !IsPublicPost(post) ? NotFound() : Ok(ToResponse(post));
+        var post = await ReadRepository(blogId).PostAsync(postId, cancellationToken);
+        return post == null || !post.ShowState.AppearsInBlogFeed() ? NotFound() : Ok(ToResponse(post));
     }
 
     /// <summary>Lists posts assigned to the blog menu.</summary>
@@ -127,19 +129,16 @@ public sealed class BlogRestController : ControllerBase
 
     /// <summary>Lists distinct tags used by publicly visible posts.</summary>
     /// <param name="blogId">The unique ID of the blog.</param>
+    /// <param name="cancellationToken">The token used to cancel the query.</param>
     /// <response code="200">Returns tags ordered alphabetically, ignoring case.</response>
     /// <response code="404">REST is disabled, or the blog does not exist.</response>
     [HttpGet("tags")]
-    public async Task<IActionResult> GetTags(Guid blogId)
+    public async Task<IActionResult> GetTags(Guid blogId, CancellationToken cancellationToken = default)
     {
         var guard = GuardPublic(blogId);
         if (guard != null) return guard;
 
-        var tags = (await ReadRepository(blogId).GetAllPosts())
-            .Where(IsPublicPost)
-            .SelectMany(x => x.PostTags)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(x => x, StringComparer.OrdinalIgnoreCase);
+        var tags = await ReadRepository(blogId).GetPublishedTagsAsync(cancellationToken);
         return Ok(tags);
     }
 
@@ -147,64 +146,54 @@ public sealed class BlogRestController : ControllerBase
     /// <remarks>Requires administration. A supplied header image must belong to this blog.</remarks>
     /// <param name="blogId">The unique ID of the blog.</param>
     /// <param name="request">The post content, visibility, publication date, order, optional header image, and tags.</param>
+    /// <param name="postWriter">The shared post-writing service.</param>
+    /// <param name="cancellationToken">The token used to cancel the operation.</param>
     /// <response code="201">Returns the created post.</response>
     /// <response code="400">The show state is invalid, or the header image does not belong to this blog.</response>
     /// <response code="403">Administration is disabled.</response>
     /// <response code="404">REST is disabled, or the blog does not exist.</response>
     /// <response code="409">The post could not be created due to a repository conflict.</response>
     [HttpPost("posts")]
-    public async Task<IActionResult> CreatePost(Guid blogId, [FromBody] PostWriteRequest request)
+    public async Task<IActionResult> CreatePost(Guid blogId, [FromBody] PostWriteRequest request, [FromServices] PostWriter postWriter, CancellationToken cancellationToken = default)
     {
         var guard = GuardAdmin(blogId);
         if (guard != null) return guard;
-        if (!Enum.IsDefined(request.ShowState)) return BadRequest("Invalid showState.");
+        var result = await postWriter.CreateAsync(blogId, ToPostWriteInput(request), cancellationToken);
+        if (result.Post is not { } post)
+            return PostWriteError(result);
 
-        var headerImage = await ResolveHeaderImage(blogId, request.HeaderImageId);
-        if (request.HeaderImageId.HasValue && headerImage == null) return BadRequest("headerImageId does not belong to this blog.");
-
-        var post = new Post
-        {
-            Title = request.Title,
-            MdPreview = request.MdPreview,
-            MdContent = request.MdContent,
-            ShowState = request.ShowState,
-            PublishedAt = request.PublishedAt,
-            Order = request.Order,
-            HeaderImage = headerImage,
-            PostTags = (request.PostTags ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
-        };
-        var result = await EditRepository(blogId).AddPost(post);
-        if (result.IsFailure) return Conflict(result.ErrorMessage);
         return CreatedAtAction(nameof(GetAdminPost), new { blogId, postId = post.UniqueId }, ToResponse(post));
     }
 
     /// <summary>Lists all posts, including drafts.</summary>
     /// <remarks>Requires administration.</remarks>
     /// <param name="blogId">The unique ID of the blog.</param>
+    /// <param name="cancellationToken">The token used to cancel the query.</param>
     /// <response code="200">Returns all posts.</response>
     /// <response code="403">Administration is disabled.</response>
     /// <response code="404">REST is disabled, or the blog does not exist.</response>
     [HttpGet("admin/posts")]
-    public async Task<IActionResult> GetAllPosts(Guid blogId)
+    public async Task<IActionResult> GetAllPosts(Guid blogId, CancellationToken cancellationToken = default)
     {
         var guard = GuardAdmin(blogId);
         if (guard != null) return guard;
-        return Ok((await ReadRepository(blogId).GetAllPosts()).Select(ToResponse));
+        return Ok((await ReadRepository(blogId).GetAllPosts(cancellationToken)).Select(ToResponse));
     }
 
     /// <summary>Returns any post, including drafts.</summary>
     /// <remarks>Requires administration.</remarks>
     /// <param name="blogId">The unique ID of the blog.</param>
     /// <param name="postId">The unique ID of the post.</param>
+    /// <param name="cancellationToken">The token used to cancel the query.</param>
     /// <response code="200">Returns the post.</response>
     /// <response code="403">Administration is disabled.</response>
     /// <response code="404">REST is disabled, or the blog or post does not exist.</response>
     [HttpGet("admin/posts/{postId:guid}")]
-    public async Task<IActionResult> GetAdminPost(Guid blogId, Guid postId)
+    public async Task<IActionResult> GetAdminPost(Guid blogId, Guid postId, CancellationToken cancellationToken = default)
     {
         var guard = GuardAdmin(blogId);
         if (guard != null) return guard;
-        var post = await ReadRepository(blogId).PostAsync(postId);
+        var post = await ReadRepository(blogId).PostAsync(postId, cancellationToken);
         return post == null ? NotFound() : Ok(ToResponse(post));
     }
 
@@ -213,50 +202,36 @@ public sealed class BlogRestController : ControllerBase
     /// <param name="blogId">The unique ID of the blog.</param>
     /// <param name="postId">The unique ID of the post.</param>
     /// <param name="request">The replacement post fields.</param>
+    /// <param name="postWriter">The shared post-writing service.</param>
+    /// <param name="cancellationToken">The token used to cancel the operation.</param>
     /// <response code="200">Returns the updated post.</response>
     /// <response code="400">The show state is invalid, or the header image does not belong to this blog.</response>
     /// <response code="403">Administration is disabled.</response>
     /// <response code="404">REST is disabled, or the blog or post does not exist.</response>
     /// <response code="409">The post could not be updated due to a repository conflict.</response>
     [HttpPut("posts/{postId:guid}")]
-    public async Task<IActionResult> UpdatePost(Guid blogId, Guid postId, [FromBody] PostWriteRequest request)
+    public async Task<IActionResult> UpdatePost(Guid blogId, Guid postId, [FromBody] PostWriteRequest request, [FromServices] PostWriter postWriter, CancellationToken cancellationToken = default)
     {
         var guard = GuardAdmin(blogId);
         if (guard != null) return guard;
-        if (!Enum.IsDefined(request.ShowState)) return BadRequest("Invalid showState.");
-
-        var readRepository = ReadRepository(blogId);
-        var existing = await readRepository.PostAsync(postId);
-        if (existing == null) return NotFound();
-        var headerImage = await ResolveHeaderImage(blogId, request.HeaderImageId);
-        if (request.HeaderImageId.HasValue && headerImage == null) return BadRequest("headerImageId does not belong to this blog.");
-
-        existing.Title = request.Title;
-        existing.MdPreview = request.MdPreview;
-        existing.MdContent = request.MdContent;
-        existing.ShowState = request.ShowState;
-        existing.PublishedAt = request.PublishedAt;
-        existing.Order = request.Order;
-        existing.HeaderImage = headerImage;
-        existing.PostTags = (request.PostTags ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-
-        var result = await EditRepository(blogId).UpdatePost(existing);
-        return result.IsFailure ? Conflict(result.ErrorMessage) : Ok(ToResponse(existing));
+        var result = await postWriter.UpdateAsync(blogId, postId, ToPostWriteInput(request), cancellationToken);
+        return result.Post is { } post ? Ok(ToResponse(post)) : PostWriteError(result);
     }
 
     /// <summary>Deletes a post.</summary>
     /// <remarks>Requires administration.</remarks>
     /// <param name="blogId">The unique ID of the blog.</param>
     /// <param name="postId">The unique ID of the post.</param>
+    /// <param name="cancellationToken">The token used to cancel the query.</param>
     /// <response code="204">The post was deleted.</response>
     /// <response code="403">Administration is disabled.</response>
     /// <response code="404">REST is disabled, or the blog or post does not exist.</response>
     [HttpDelete("posts/{postId:guid}")]
-    public async Task<IActionResult> DeletePost(Guid blogId, Guid postId)
+    public async Task<IActionResult> DeletePost(Guid blogId, Guid postId, CancellationToken cancellationToken = default)
     {
         var guard = GuardAdmin(blogId);
         if (guard != null) return guard;
-        var post = await ReadRepository(blogId).PostAsync(postId);
+        var post = await ReadRepository(blogId).PostAsync(postId, cancellationToken);
         if (post == null) return NotFound();
         await EditRepository(blogId).Delete(post);
         return NoContent();
@@ -472,10 +447,16 @@ public sealed class BlogRestController : ControllerBase
     private BlogEngineEditRepository EditRepository(Guid blogId) => _repositories.Edit(blogId);
     private BlogEngineImportExportRepository ImportRepository(Guid blogId) => _repositories.ImportExport(blogId);
 
-    private async Task<PostImage?> ResolveHeaderImage(Guid blogId, Guid? imageId) =>
-        imageId.HasValue ? await ReadRepository(blogId).PostImageAsync(imageId.Value) : null;
+    private static PostWriteInput ToPostWriteInput(PostWriteRequest request) =>
+        new(request.Title, request.MdPreview, request.MdContent, request.ShowState,
+            request.PublishedAt, request.Order, request.HeaderImageId, request.PostTags);
 
-    private static bool IsPublicPost(Post post) => post.ShowState is ShowState.Blog or ShowState.BlogAndMenu or ShowState.BlogAndFooter;
+    private IActionResult PostWriteError(PostWriteResult result) => result.Status switch
+    {
+        PostWriteStatus.NotFound => NotFound(),
+        PostWriteStatus.Conflict => Conflict(result.Message),
+        _ => BadRequest(result.Message)
+    };
 
     private static PostResponse ToResponse(Post post) => new(
         post.UniqueId, post.Title, post.MdPreview, post.MdContent, post.ShowState,

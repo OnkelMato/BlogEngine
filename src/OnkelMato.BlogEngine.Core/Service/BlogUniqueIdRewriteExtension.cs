@@ -8,7 +8,7 @@ public static class BlogUniqueIdRewriteExtension
 {
     public static WebApplication OverwriteEmptyBlogIdInSettings(this WebApplication app)
     {
-        var s = app.Services.GetRequiredService<IServiceScopeFactory>().CreateScope();
+        using var s = app.Services.CreateScope();
         var mgmtRepository = s.ServiceProvider.GetService<BlogEngineMgmtRepository>() ?? throw new ArgumentException("Cannot get repository for blog"); ;
         var blogSettings = s.ServiceProvider.GetService<IOptionsMonitor<BlogConfiguration>>() ?? throw new ArgumentException("Cannot get settings for posts");
 
