@@ -17,7 +17,7 @@ public class DeleteModel(BlogEngineReadRepository readRepository, BlogEngineEdit
     {
         // make sure it cannot be accessed if new posts are not allowed
         if (!blogConfiguration.CurrentValue.AllowAdministration)
-            RedirectToPage("/Index");
+            return RedirectToPage("/Index");
 
         var postImage = await readRepository.PostImageAsync(id);
         if (postImage == null) { return NotFound($"Cannot find image with id {id}"); }
@@ -40,7 +40,7 @@ public class DeleteModel(BlogEngineReadRepository readRepository, BlogEngineEdit
     {
         // make sure it cannot be accessed if new posts are not allowed
         if (!blogConfiguration.CurrentValue.AllowAdministration)
-            RedirectToPage("/Index");
+            return RedirectToPage("/Index");
 
         await editRepository.Delete(new PostImage() { UniqueId = id });
 

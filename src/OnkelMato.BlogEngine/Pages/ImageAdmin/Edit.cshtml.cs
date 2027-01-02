@@ -19,7 +19,7 @@ public class EditModel(
     {
         // make sure it cannot be accessed if new posts are not allowed
         if (!blogConfiguration.CurrentValue.AllowAdministration)
-            RedirectToPage("/Index");
+            return RedirectToPage("/Index");
 
         var postImage = await readRepository.PostImageAsync(id);
         if (postImage == null) { return NotFound($"Cannot find image with id {id}"); }
@@ -41,7 +41,7 @@ public class EditModel(
     {
         // make sure it cannot be accessed if new posts are not allowed
         if (!blogConfiguration.CurrentValue.AllowAdministration)
-            RedirectToPage("/Index");
+            return RedirectToPage("/Index");
 
         if (!ModelState.IsValid)
         {

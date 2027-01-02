@@ -28,6 +28,8 @@ public sealed class PostPageTests
     private BlogConfiguration _settings = null!;
     private IMarkdownHtmlRenderer _renderer = null!;
     private ILinkFactory _links = null!;
+    private IBlogIdProvider _provider = null!;
+    private PostWriter _writer = null!;
 
     [SetUp]
     public void SetUp()
@@ -38,9 +40,10 @@ public sealed class PostPageTests
         var id = Guid.NewGuid();
         _db.Blogs.Add(new BlogDb { UniqueId = id, Title = "Blog", CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
         _db.SaveChanges();
-        var provider = new StaticBlogIdProvider(id);
-        _read = new BlogEngineReadRepository(_db, provider);
-        _edit = new BlogEngineEditRepository(_db, provider);
+        _provider = new StaticBlogIdProvider(id);
+        _read = new BlogEngineReadRepository(_db, _provider);
+        _edit = new BlogEngineEditRepository(_db, _provider);
+        _writer = new PostWriter(new BlogEngineRepositoryFactory(_db));
         _settings = new BlogConfiguration { AllowAdministration = true, PostsPerPage = 1 };
         _monitor = Substitute.For<IOptionsMonitor<BlogConfiguration>>();
         _monitor.CurrentValue.Returns(_settings);
@@ -53,6 +56,7 @@ public sealed class PostPageTests
     [TearDown]
     public void TearDown() => _db.Dispose();
     private static TempDataDictionary TempData() => new(new DefaultHttpContext(), Substitute.For<ITempDataProvider>());
+    private static PageContext PageContext() => new() { HttpContext = new DefaultHttpContext() };
 
     [Test]
     public async Task Index_PaginatesPublishedPostsAndRendersPreview()
@@ -73,26 +77,26 @@ public sealed class PostPageTests
     {
         var post = new Post { Title = "Draft", MdPreview = "preview", MdContent = "body", ShowState = ShowState.None, PublishedAt = DateTime.UtcNow };
         await _edit.AddPost(post);
-        var page = new PostsModel(_read, _monitor, _renderer) { Id = post.UniqueId, TempData = TempData() };
+        var page = new PostsModel(_read, _monitor, _renderer) { Id = post.UniqueId, TempData = TempData(), PageContext = PageContext() };
         _settings.AllowAdministration = false;
-        page.OnGet().Should().BeOfType<NotFoundObjectResult>();
+        (await page.OnGetAsync()).Should().BeOfType<NotFoundObjectResult>();
         _settings.AllowAdministration = true;
-        page.OnGet().Should().BeOfType<PageResult>();
+        (await page.OnGetAsync()).Should().BeOfType<PageResult>();
         page.Post.HtmlContent.Should().Be("<p>body</p>");
         page.Id = Guid.NewGuid();
-        page.OnGet().Should().BeOfType<RedirectToPageResult>();
+        (await page.OnGetAsync()).Should().BeOfType<RedirectToPageResult>();
     }
 
     [Test]
     public async Task CreatePage_RequiresAdministrationAndValidModel()
     {
-        var page = new CreateModel(_read, _edit, _monitor, _renderer);
+        var page = new CreateModel(_read, _writer, _provider, _monitor, _renderer) { PageContext = PageContext() };
         _settings.AllowAdministration = false;
-        page.OnGet().Should().BeOfType<RedirectToPageResult>();
+        (await page.OnGetAsync()).Should().BeOfType<RedirectToPageResult>();
         (await page.OnPostAsync()).Should().BeOfType<RedirectToPageResult>();
         page.OnPostMarkdownPreview(new MarkdownPreviewRequest(null)).Should().BeOfType<ForbidResult>();
         _settings.AllowAdministration = true;
-        page.OnGet().Should().BeOfType<PageResult>();
+        (await page.OnGetAsync()).Should().BeOfType<PageResult>();
         page.ModelState.AddModelError("Post.Title", "Required");
         (await page.OnPostAsync()).Should().BeOfType<PageResult>();
         page.ModelState.Clear();
@@ -106,7 +110,7 @@ public sealed class PostPageTests
     [Test]
     public async Task EditPage_RejectsMissingPostAndUnknownHeaderImage()
     {
-        var page = new EditModel(_read, _edit, _monitor, _renderer) { TempData = TempData() };
+        var page = new EditModel(_read, _writer, _provider, _monitor, _renderer) { TempData = TempData(), PageContext = PageContext() };
         (await page.OnGetAsync(null)).Should().BeOfType<NotFoundResult>();
         (await page.OnGetAsync(Guid.NewGuid())).Should().BeOfType<NotFoundResult>();
         var post = new Post { Title = "Post", MdPreview = "text", PublishedAt = DateTime.UtcNow };
@@ -122,11 +126,11 @@ public sealed class PostPageTests
     {
         var post = new Post { Title = "Original", MdPreview = "preview", PublishedAt = DateTime.UtcNow };
         await _edit.AddPost(post);
-        var page = new EditModel(_read, _edit, _monitor, _renderer) { TempData = TempData() };
+        var page = new EditModel(_read, _writer, _provider, _monitor, _renderer) { TempData = TempData(), PageContext = PageContext() };
         await page.OnGetAsync(post.UniqueId);
         page.Post.Title = "Unauthorized";
         _settings.AllowAdministration = false;
-        (await page.OnPostAsync()).Should().BeOfType<RedirectToPageResult>();
+        (await page.OnPostAsync()).Should().BeOfType<StatusCodeResult>().Which.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
         _db.ChangeTracker.Clear();
         (await _read.PostAsync(post.UniqueId))!.Title.Should().Be("Original");
     }

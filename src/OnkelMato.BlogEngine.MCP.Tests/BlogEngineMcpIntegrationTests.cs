@@ -9,6 +9,7 @@ using OnkelMato.BlogEngine.Core.Database;
 using OnkelMato.BlogEngine.Core.Database.Entity;
 using OnkelMato.BlogEngine.Core.Model;
 using OnkelMato.BlogEngine.Core.Repository;
+using OnkelMato.BlogEngine.Core.Service;
 using OnkelMato.BlogEngine.MCP;
 
 namespace OnkelMato.BlogEngine.MCP.Tests;
@@ -18,6 +19,7 @@ public sealed class BlogEngineMcpIntegrationTests
 {
     private SqliteBlogEngineContext _db = null!;
     private BlogEngineRepositoryFactory _factory = null!;
+    private PostWriter _postWriter = null!;
     private IOptionsMonitor<BlogConfiguration> _options = null!;
     private BlogConfiguration _settings = null!;
     private Guid _blog;
@@ -32,6 +34,7 @@ public sealed class BlogEngineMcpIntegrationTests
         _db.Blogs.Add(new BlogDb { UniqueId = _blog, Title = "Test", CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
         _db.SaveChanges();
         _factory = new BlogEngineRepositoryFactory(_db);
+        _postWriter = new PostWriter(_factory);
         _settings = new BlogConfiguration { EnableMcpServer = true, AllowAdministration = true };
         _options = Substitute.For<IOptionsMonitor<BlogConfiguration>>();
         _options.CurrentValue.Returns(_settings);
@@ -96,8 +99,8 @@ public sealed class BlogEngineMcpIntegrationTests
     [Test]
     public async Task PostVisibility_HidesDraftAndTagsUntilPublished()
     {
-        var draft = await BlogEngineMcpTools.CreatePost(_blog, "Draft", "preview", null, (int)ShowState.None, null, 1, null, ["Secret"], _factory, _options);
-        var published = await BlogEngineMcpTools.CreatePost(_blog, "Published", "preview", "body", (int)ShowState.Blog, null, 2, null, ["Tag", "tag"], _factory, _options);
+        var draft = await BlogEngineMcpTools.CreatePost(_blog, "Draft", "preview", null, (int)ShowState.None, null, 1, null, ["Secret"], _postWriter, _factory, _options);
+        var published = await BlogEngineMcpTools.CreatePost(_blog, "Published", "preview", "body", (int)ShowState.Blog, null, 2, null, ["Tag", "tag"], _postWriter, _factory, _options);
         _settings.AllowAdministration = false;
         BlogEngineMcpTools.ListPosts(_factory, _options, _blog).Items.Should().ContainSingle().Which.Title.Should().Be("Published");
         (await BlogEngineMcpTools.ListTags(_blog, _factory, _options)).Should().Equal("Tag");
@@ -112,7 +115,7 @@ public sealed class BlogEngineMcpIntegrationTests
     public async Task Resources_ExposeOnlyPermittedBlogContent()
     {
         var image = await BlogEngineMcpTools.UploadImage(_blog, "private.png", "image/png", "AQID", null, false, _factory, _options);
-        var post = await BlogEngineMcpTools.CreatePost(_blog, "Draft", "preview", null, (int)ShowState.None, null, 1, null, null, _factory, _options);
+        var post = await BlogEngineMcpTools.CreatePost(_blog, "Draft", "preview", null, (int)ShowState.None, null, 1, null, null, _postWriter, _factory, _options);
         var management = new BlogEngineMgmtRepository(_db, new OnkelMato.BlogEngine.Core.Service.StaticBlogIdProvider(_blog));
         BlogEngineMcpResources.GetBlogs(management, _options).Text.Should().Contain("Test");
         BlogEngineMcpResources.GetBlog(_blog, _factory, _options).Text.Should().Contain("Test");
@@ -133,13 +136,13 @@ public sealed class BlogEngineMcpIntegrationTests
     [Test]
     public async Task PostOperations_CreateUpdateDeleteAndValidateInputs()
     {
-        Func<Task> invalid = async () => await BlogEngineMcpTools.CreatePost(_blog, "x", "preview", null, 999, null, 1, null, null, _factory, _options);
-        await invalid.Should().ThrowAsync<McpException>().WithMessage("Invalid showState value.");
-        Func<Task> missingImage = async () => await BlogEngineMcpTools.CreatePost(_blog, "x", "preview", null, 1, null, 1, Guid.NewGuid(), null, _factory, _options);
+        Func<Task> invalid = async () => await BlogEngineMcpTools.CreatePost(_blog, "x", "preview", null, 999, null, 1, null, null, _postWriter, _factory, _options);
+        await invalid.Should().ThrowAsync<McpException>().WithMessage("Invalid showState.");
+        Func<Task> missingImage = async () => await BlogEngineMcpTools.CreatePost(_blog, "x", "preview", null, 1, null, 1, Guid.NewGuid(), null, _postWriter, _factory, _options);
         await missingImage.Should().ThrowAsync<McpException>().WithMessage("headerImageId does not belong to this blog.");
         var image = await BlogEngineMcpTools.UploadImage(_blog, "cover", "image/png", "AQID", null, true, _factory, _options);
-        var post = await BlogEngineMcpTools.CreatePost(_blog, "First", "preview", null, 1, null, 1, image.UniqueId, ["tag"], _factory, _options);
-        var updated = await BlogEngineMcpTools.UpdatePost(_blog, post.UniqueId, "Second", "new", "body", 3, DateTime.UtcNow, 2, null, ["new", "NEW"], _factory, _options);
+        var post = await BlogEngineMcpTools.CreatePost(_blog, "First", "preview", null, 1, null, 1, image.UniqueId, ["tag"], _postWriter, _factory, _options);
+        var updated = await BlogEngineMcpTools.UpdatePost(_blog, post.UniqueId, "Second", "new", "body", 3, DateTime.UtcNow, 2, null, ["new", "NEW"], _postWriter, _factory, _options);
         updated.Title.Should().Be("Second");
         updated.PostTags.Should().ContainSingle();
         updated.HeaderImageId.Should().BeNull();

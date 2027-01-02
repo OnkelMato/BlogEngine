@@ -36,7 +36,7 @@ public sealed class BlogManagementTests
         (await _management.GetFirstBlogOrDefault())!.UniqueId.Should().Be(id);
         _management.GetAllBlogs().Should().ContainSingle().Which.UniqueId.Should().Be(id);
         var read = new BlogEngineReadRepository(_db, new StaticBlogIdProvider(id));
-        read.PostsInFooter().Should().HaveCount(4);
+        read.PostsInFooter().Should().HaveCount(5);
         await _management.DeleteBlog(id);
         _management.HasBlog(id).Should().BeFalse();
         (await _management.GetFirstBlogOrDefault()).Should().BeNull();
@@ -55,6 +55,6 @@ public sealed class BlogManagementTests
         var one = new BlogEngineReadRepository(_db, new StaticBlogIdProvider(first));
         var two = new BlogEngineReadRepository(_db, new StaticBlogIdProvider(second));
         (await one.GetAllPosts()).Should().BeEmpty();
-        (await two.GetAllPosts()).Should().HaveCount(4);
+        (await two.GetAllPosts()).Should().HaveCount(6);
     }
 }

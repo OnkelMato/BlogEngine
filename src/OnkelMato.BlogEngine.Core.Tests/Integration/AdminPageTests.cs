@@ -56,6 +56,7 @@ public sealed class AdminPageTests
     [TearDown]
     public void TearDown() => _db.Dispose();
     private static TempDataDictionary TempData() => new(new DefaultHttpContext(), Substitute.For<ITempDataProvider>());
+    private static PageContext PageContext() => new() { HttpContext = new DefaultHttpContext() };
 
     [Test]
     public async Task BlogEditing_RequiresAdministrationAndPersistsChanges()
@@ -96,12 +97,12 @@ public sealed class AdminPageTests
     {
         var links = Substitute.For<ILinkFactory>();
         links.CreatePostLink(Arg.Any<Post>()).Returns("https://example.test/post");
-        var index = new PostPages.IndexModel(_read, _monitor, links, _importOptions);
+        var index = new PostPages.IndexModel(_read, _monitor, links, _importOptions) { PageContext = PageContext() };
         (await index.OnGetAsync(null)).Should().BeOfType<PageResult>();
-        index.Posts.Should().HaveCount(4);
+        index.Posts.Should().HaveCount(6);
         _settings.AllowAdministration = false;
         (await index.OnGetAsync(null)).Should().BeOfType<RedirectToPageResult>();
-        var delete = new PostPages.DeleteModel(_read, _edit, _monitor);
+        var delete = new PostPages.DeleteModel(_read, _edit, _monitor) { PageContext = PageContext() };
         (await delete.OnGetAsync(null)).Should().BeOfType<RedirectToPageResult>();
         _settings.AllowAdministration = true;
         (await delete.OnGetAsync(null)).Should().BeOfType<NotFoundResult>();
@@ -117,11 +118,11 @@ public sealed class AdminPageTests
     {
         var footer = new BlogFooterViewComponent(_read, _monitor);
         footer.Invoke(0, false).Should().BeAssignableTo<IViewComponentResult>();
-        footer.MenuPosts.Should().HaveCount(4);
+        footer.MenuPosts.Should().HaveCount(5);
         footer.MenuPosts.Should().Contain(x => x.Url == "/Admin");
         var menu = new BlogMenuViewComponent(_read, _monitor);
         menu.Invoke(0, false).Should().BeAssignableTo<IViewComponentResult>();
-        menu.MenuPosts.Should().BeEmpty();
+        menu.MenuPosts.Should().ContainSingle().Which.Title.Should().Be("Tags");
     }
 
     [TestCase(true)]

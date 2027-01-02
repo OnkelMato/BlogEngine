@@ -76,7 +76,7 @@ public class BlogEngineImportExportRepository
 
     private void DoImportPost(BlogDb blog, BlogExportModel.PostExportModel postExport)
     {
-        var postEntity = _context.Posts.SingleOrDefault(x => x.UniqueId == postExport.UniqueId && x.Blog == blog);
+        var postEntity = _context.Posts.Include(x => x.PostTags).SingleOrDefault(x => x.UniqueId == postExport.UniqueId && x.Blog == blog);
         var headerImage = _context.PostImages.Local.SingleOrDefault(x => x.UniqueId == postExport.HeaderImage && x.Blog == blog)
                           ?? _context.PostImages.SingleOrDefault(x => x.UniqueId == postExport.HeaderImage && x.Blog == blog);
         if (postEntity is null)
@@ -110,6 +110,14 @@ public class BlogEngineImportExportRepository
             postEntity.PublishedAt = (postExport.PublishedAt == DateTime.MinValue) ? postExport.CreatedAt : postExport.PublishedAt;
             _context.Posts.Update(postEntity);
         }
+
+        postEntity.PostTags.Clear();
+        postEntity.PostTags.AddRange(postExport.PostTags.Distinct(StringComparer.OrdinalIgnoreCase).Select(tag => new PostTagDb
+        {
+            Blog = blog,
+            Post = postEntity,
+            Title = tag
+        }));
     }
 
     private void DoImportPostImage(BlogDb blog, BlogExportModel.PostImageExportModel postImageExport)

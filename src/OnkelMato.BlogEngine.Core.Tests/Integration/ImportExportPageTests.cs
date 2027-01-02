@@ -49,12 +49,13 @@ public sealed class ImportExportPageTests
     public void TearDown() => _db.Dispose();
 
     private static TempDataDictionary TempData() => new(new DefaultHttpContext(), Substitute.For<ITempDataProvider>());
-    private ExportModel Export() => new(_read, Options.Create(_settings)) { TempData = TempData() };
+    private static PageContext PageContext() => new() { HttpContext = new DefaultHttpContext() };
+    private ExportModel Export() => new(_read, Options.Create(_settings)) { TempData = TempData(), PageContext = PageContext() };
     private ImportModel Import()
     {
         var monitor = Substitute.For<IOptionsMonitor<ImportExportConfiguration>>();
         monitor.CurrentValue.Returns(_settings);
-        return new ImportModel(_management, _imports, monitor) { TempData = TempData() };
+        return new ImportModel(_management, _imports, monitor) { TempData = TempData(), PageContext = PageContext() };
     }
 
     [Test]

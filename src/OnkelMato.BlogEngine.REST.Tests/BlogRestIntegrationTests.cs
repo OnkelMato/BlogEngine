@@ -10,6 +10,7 @@ using OnkelMato.BlogEngine.Core.Database;
 using OnkelMato.BlogEngine.Core.Database.Entity;
 using OnkelMato.BlogEngine.Core.Model;
 using OnkelMato.BlogEngine.Core.Repository;
+using OnkelMato.BlogEngine.Core.Service;
 using OnkelMato.BlogEngine.REST;
 using static OnkelMato.BlogEngine.REST.BlogRestController;
 
@@ -22,6 +23,7 @@ public sealed class BlogRestIntegrationTests
     private BlogRestController _controller = null!;
     private BlogConfiguration _settings = null!;
     private ImportExportConfiguration _imports = null!;
+    private PostWriter _postWriter = null!;
     private Guid _blog;
 
     [SetUp]
@@ -39,7 +41,9 @@ public sealed class BlogRestIntegrationTests
         options.CurrentValue.Returns(_settings);
         var imports = Substitute.For<IOptionsMonitor<ImportExportConfiguration>>();
         imports.CurrentValue.Returns(_imports);
-        _controller = new BlogRestController(new BlogEngineRepositoryFactory(_db), options, imports);
+        var repositories = new BlogEngineRepositoryFactory(_db);
+        _postWriter = new PostWriter(repositories);
+        _controller = new BlogRestController(repositories, options, imports);
     }
 
     [TearDown]
@@ -52,13 +56,13 @@ public sealed class BlogRestIntegrationTests
         _controller.GetBlog(Guid.Empty).Should().BeOfType<NotFoundResult>();
         (await _controller.UpdateBlog(_blog, new BlogUpdateRequest { Title = "Updated", Description = "text" })).Should().BeOfType<OkObjectResult>();
         _settings.AllowAdministration = false;
-        (await _controller.CreatePost(_blog, new PostWriteRequest())).Should().BeOfType<StatusCodeResult>().Which.StatusCode.Should().Be(403);
+        (await _controller.CreatePost(_blog, new PostWriteRequest(), _postWriter)).Should().BeOfType<StatusCodeResult>().Which.StatusCode.Should().Be(403);
         _settings.AllowAdministration = true;
-        var created = (await _controller.CreatePost(_blog, new PostWriteRequest { Title = "Draft", MdPreview = "Preview", ShowState = ShowState.None })).Should().BeOfType<CreatedAtActionResult>().Subject;
+        var created = (await _controller.CreatePost(_blog, new PostWriteRequest { Title = "Draft", MdPreview = "Preview", ShowState = ShowState.None }, _postWriter)).Should().BeOfType<CreatedAtActionResult>().Subject;
         var draft = created.Value.Should().BeOfType<PostResponse>().Subject;
         (await _controller.GetPost(_blog, draft.UniqueId)).Should().BeOfType<NotFoundResult>();
         (await _controller.GetAdminPost(_blog, draft.UniqueId)).Should().BeOfType<OkObjectResult>();
-        (await _controller.UpdatePost(_blog, draft.UniqueId, new PostWriteRequest { Title = "Published", MdPreview = "preview", ShowState = ShowState.Blog, PostTags = ["Tag", "tag"] })).Should().BeOfType<OkObjectResult>();
+        (await _controller.UpdatePost(_blog, draft.UniqueId, new PostWriteRequest { Title = "Published", MdPreview = "preview", ShowState = ShowState.Blog, PostTags = ["Tag", "tag"] }, _postWriter)).Should().BeOfType<OkObjectResult>();
         (await _controller.GetPost(_blog, draft.UniqueId)).Should().BeOfType<OkObjectResult>().Which.Value.Should().BeOfType<PostResponse>().Which.PostTags.Should().ContainSingle();
         (await _controller.DeletePost(_blog, draft.UniqueId)).Should().BeOfType<NoContentResult>();
         (await _controller.DeletePost(_blog, draft.UniqueId)).Should().BeOfType<NotFoundResult>();
@@ -68,12 +72,12 @@ public sealed class BlogRestIntegrationTests
     public async Task PostEndpoints_RejectInvalidStateAndForeignImage()
     {
         var request = new PostWriteRequest { Title = "Test", MdPreview = "text", ShowState = (ShowState)999 };
-        (await _controller.CreatePost(_blog, request)).Should().BeOfType<BadRequestObjectResult>();
+        (await _controller.CreatePost(_blog, request, _postWriter)).Should().BeOfType<BadRequestObjectResult>();
         request.ShowState = ShowState.Blog;
         request.HeaderImageId = Guid.NewGuid();
-        (await _controller.CreatePost(_blog, request)).Should().BeOfType<BadRequestObjectResult>();
+        (await _controller.CreatePost(_blog, request, _postWriter)).Should().BeOfType<BadRequestObjectResult>();
         request.HeaderImageId = null;
-        (await _controller.UpdatePost(_blog, Guid.NewGuid(), request)).Should().BeOfType<NotFoundResult>();
+        (await _controller.UpdatePost(_blog, Guid.NewGuid(), request, _postWriter)).Should().BeOfType<NotFoundResult>();
     }
 
     [Test]
@@ -117,9 +121,9 @@ public sealed class BlogRestIntegrationTests
         _settings.EnableRestEndpoints = false;
         list.GetBlogs().Should().BeOfType<NotFoundResult>();
         _settings.EnableRestEndpoints = true;
-        await _controller.CreatePost(_blog, new PostWriteRequest { Title = "Menu", MdPreview = "x", ShowState = ShowState.BlogAndMenu, PostTags = ["Tag", "tag"] });
-        await _controller.CreatePost(_blog, new PostWriteRequest { Title = "Footer", MdPreview = "x", ShowState = ShowState.BlogAndFooter, PostTags = ["Other"] });
-        await _controller.CreatePost(_blog, new PostWriteRequest { Title = "Draft", MdPreview = "x", ShowState = ShowState.None, PostTags = ["Hidden"] });
+        await _controller.CreatePost(_blog, new PostWriteRequest { Title = "Menu", MdPreview = "x", ShowState = ShowState.BlogAndMenu, PostTags = ["Tag", "tag"] }, _postWriter);
+        await _controller.CreatePost(_blog, new PostWriteRequest { Title = "Footer", MdPreview = "x", ShowState = ShowState.BlogAndFooter, PostTags = ["Other"] }, _postWriter);
+        await _controller.CreatePost(_blog, new PostWriteRequest { Title = "Draft", MdPreview = "x", ShowState = ShowState.None, PostTags = ["Hidden"] }, _postWriter);
         (await _controller.GetTags(_blog)).Should().BeOfType<OkObjectResult>().Which.Value.Should().BeAssignableTo<IEnumerable<string>>().Which.Should().BeEquivalentTo("Tag", "Other");
         _controller.GetMenuPosts(_blog).Should().BeOfType<OkObjectResult>().Which.Value.Should().BeAssignableTo<IEnumerable<PostResponse>>().Which.Should().ContainSingle().Which.Title.Should().Be("Menu");
         _controller.GetFooterPosts(_blog).Should().BeOfType<OkObjectResult>().Which.Value.Should().BeAssignableTo<IEnumerable<PostResponse>>().Which.Should().ContainSingle().Which.Title.Should().Be("Footer");

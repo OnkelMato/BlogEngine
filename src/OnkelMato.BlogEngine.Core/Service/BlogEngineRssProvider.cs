@@ -12,7 +12,7 @@ public class BlogEngineRssProvider(
     {
         var blog = repository.Blog()!;
         var posts = repository.PostsOnBlog(1, 25).ToArray();
-        var lastUpdateTime = posts.Max(x => x.UpdatedAt);
+        var lastUpdateTime = posts.Length == 0 ? blog.UpdatedAt : posts.Max(x => x.UpdatedAt);
         var feed = new SyndicationFeed(
             blog.Title,
             blog.Description,
