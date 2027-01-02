@@ -43,6 +43,69 @@ h6 {
     height: auto;
 }
 
+.post-image-link {
+    cursor: zoom-in;
+}
+
+html:has(.post-image-dialog[open]) {
+    overflow: hidden;
+}
+
+.post-image-dialog {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    background: #101318;
+}
+
+.post-image-dialog::backdrop {
+    background: #101318;
+}
+
+.post-image-dialog > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.post-image-close {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    justify-content: flex-end;
+    align-items: flex-start;
+    width: 100%;
+    padding: 1rem;
+    border: 0;
+    background: transparent;
+    color: #fff;
+    cursor: zoom-out;
+}
+
+.post-image-close span {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 50%;
+    background: #252a33;
+    font-size: 1.75rem;
+    line-height: 1;
+}
+
+.post-image-close:focus-visible span {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+}
+
 .part {
     margin: 10px 0;
 }
@@ -178,6 +241,54 @@ h6 {
     padding: 1.25rem;
     border: 1px solid #dee2e6;
     border-radius: .4rem;
+}
+
+.header-image-dialog {
+    width: min(46rem, calc(100% - 2rem));
+    max-height: calc(100% - 2rem);
+    padding: 1.25rem;
+    border: 1px solid #dee2e6;
+    border-radius: .4rem;
+    background: #fff;
+}
+
+.header-image-dialog::backdrop {
+    background: rgb(0 0 0 / 45%);
+}
+
+.header-image-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+    gap: .75rem;
+}
+
+.header-image-option {
+    width: 100%;
+    height: 100%;
+    color: #212529;
+    overflow-wrap: anywhere;
+}
+
+.header-image-option[aria-current="true"] {
+    border-color: var(--bs-primary);
+    box-shadow: inset 0 0 0 1px var(--bs-primary);
+}
+
+.header-image-preview,
+.header-image-option img {
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+}
+
+.header-image-preview {
+    width: min(14rem, 100%);
+}
+
+.header-image-option img {
+    display: block;
+    width: 100%;
+    margin-bottom: .35rem;
+    border-radius: .2rem;
 }
 
 .markdown-gist-dialog::backdrop {

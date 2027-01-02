@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
 using OnkelMato.BlogEngine.Core.Configuration;
+using OnkelMato.BlogEngine.Core.Model;
 using OnkelMato.BlogEngine.Core.Repository;
 using OnkelMato.BlogEngine.Core.Service;
 
@@ -21,6 +22,8 @@ public class EditModel(
 
     [BindProperty]
     public PostModel Post { get; set; } = null!;
+
+    public IReadOnlyList<PostImageOption> HeaderImages { get; private set; } = [];
 
     [BindProperty(Name = "redirect_uri", SupportsGet = true)]
     public string? RedirectUri { get; set; }
@@ -51,16 +54,19 @@ public class EditModel(
 
         Post = post.ToModel();
         Post.UpdatedAt = DateTime.Now;
-        return Page();
+        return await EditorPageAsync();
     }
 
     // To protect from overposting attacks, enable the specific properties you want to bind to.
     // For more information, see https://aka.ms/RazorPagesCRUD.
     public async Task<IActionResult> OnPostAsync()
     {
+        if (!_postsConfiguration.CurrentValue.AllowAdministration)
+            return StatusCode(StatusCodes.Status403Forbidden);
+
         if (!ModelState.IsValid)
         {
-            return Page();
+            return await EditorPageAsync();
         }
 
         var postHeaderImage = Post.HasHeaderImage ? (await _readRepository.PostImageAsync(Post.HeaderImage!.Value)) : null;
@@ -69,12 +75,18 @@ public class EditModel(
         {
             ModelState.AddModelError("Post.HeaderImage", $"Cannot find header image {Post.HeaderImage} in images");
             TempData["ErrorMessage"] = $"Cannot find header image {Post.HeaderImage} in images";
-            return Page();
+            return await EditorPageAsync();
         }
 
         var tags = Post.Tags?.Split(',').Select(x => x.Trim()).ToArray() ?? [];
         await _editRepository.UpdatePost(Post.FromModel(postHeaderImage, tags));
 
         return RedirectToPage("./Index");
+    }
+
+    private async Task<PageResult> EditorPageAsync()
+    {
+        HeaderImages = await _readRepository.GetImageOptionsAsync(HttpContext.RequestAborted);
+        return Page();
     }
 }

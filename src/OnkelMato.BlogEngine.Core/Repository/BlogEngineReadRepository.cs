@@ -181,6 +181,12 @@ public class BlogEngineReadRepository
         return result.Select(x => x.ToModel()).ToList();
     }
 
+    public Task<List<PostImageOption>> GetImageOptionsAsync(CancellationToken cancellationToken) => _context.PostImages
+        .Where(image => image.Blog == _lazyBlog.Value)
+        .OrderBy(image => image.Name)
+        .Select(image => new PostImageOption(image.UniqueId, image.Name))
+        .ToListAsync(cancellationToken);
+
     public async Task<IEnumerable<Post>> GetAllPosts()
     {
         var posts = _context.Posts
