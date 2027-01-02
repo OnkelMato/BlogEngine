@@ -49,8 +49,11 @@ REST and MCP are disabled by default. Enable them independently with `Blog:Enabl
 
 ## Documentation
 
-- [Application configuration](docs/configuration.md)
-- [Docker deployment](docs/docker.md)
-- [REST API and MCP](docs/rest-and-mcp.md)
-- [Markdown and GitHub Gist embeds](docs/markdown.md)
-- [Import, export, and signing certificates](docs/import-export.md)
+Browse the [Blog Engine Wiki](https://github.com/OnkelMato/BlogEngine/wiki/).
+
+- [Application configuration](https://github.com/OnkelMato/BlogEngine/wiki/Configuration-Settings)
+- [Docker deployment](https://github.com/OnkelMato/BlogEngine/wiki/Start-as-Docker-Container)
+- [REST API and MCP](https://github.com/OnkelMato/BlogEngine/wiki/REST-API-and-MCP)
+- [Markdown and GitHub Gist embeds](https://github.com/OnkelMato/BlogEngine/wiki/Markdown-in-Posts)
+- [Import, export, and signing certificates](https://github.com/OnkelMato/BlogEngine/wiki/Import-Export-Concept)
+- [Build pipeline proposal](https://github.com/OnkelMato/BlogEngine/wiki/Build-Pipeline-Proposal)

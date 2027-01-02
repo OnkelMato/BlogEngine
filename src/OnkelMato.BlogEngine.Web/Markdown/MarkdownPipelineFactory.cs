@@ -18,7 +18,9 @@ public sealed class MarkdownPipelineFactory : IMarkdownPipelineFactory
         {
             // Markdown is user supplied. Raw HTML is disabled; generated Markdown HTML
             // and the trusted Gist extension are still rendered and sanitized downstream.
-            var builder = new MarkdownPipelineBuilder().DisableHtml();
+            var builder = new MarkdownPipelineBuilder()
+                .DisableHtml()
+                .UsePipeTables();
             foreach (var extension in registeredExtensions)
                 builder.Extensions.Add(extension);
             return builder.Build();
