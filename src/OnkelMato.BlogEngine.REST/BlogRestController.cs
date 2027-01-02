@@ -99,7 +99,7 @@ public sealed class BlogRestController : ControllerBase
         if (guard != null) return guard;
 
         var post = await ReadRepository(blogId).PostAsync(postId);
-        return post == null || !IsPublicPost(post) ? NotFound() : Ok(ToResponse(post));
+        return post == null || !post.ShowState.AppearsInBlogFeed() ? NotFound() : Ok(ToResponse(post));
     }
 
     /// <summary>Lists posts assigned to the blog menu.</summary>
@@ -137,7 +137,7 @@ public sealed class BlogRestController : ControllerBase
         if (guard != null) return guard;
 
         var tags = (await ReadRepository(blogId).GetAllPosts())
-            .Where(IsPublicPost)
+            .Where(post => post.ShowState.AppearsInBlogFeed())
             .SelectMany(x => x.PostTags)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(x => x, StringComparer.OrdinalIgnoreCase);
@@ -201,6 +201,7 @@ public sealed class BlogRestController : ControllerBase
     /// <param name="blogId">The unique ID of the blog.</param>
     /// <param name="postId">The unique ID of the post.</param>
     /// <param name="request">The replacement post fields.</param>
+    /// <param name="postWriter">The shared post-writing service.</param>
     /// <response code="200">Returns the updated post.</response>
     /// <response code="400">The show state is invalid, or the header image does not belong to this blog.</response>
     /// <response code="403">Administration is disabled.</response>
@@ -453,8 +454,6 @@ public sealed class BlogRestController : ControllerBase
         PostWriteStatus.Conflict => Conflict(result.Message),
         _ => BadRequest(result.Message)
     };
-
-    private static bool IsPublicPost(Post post) => post.ShowState is ShowState.Blog or ShowState.BlogAndMenu or ShowState.BlogAndFooter;
 
     private static PostResponse ToResponse(Post post) => new(
         post.UniqueId, post.Title, post.MdPreview, post.MdContent, post.ShowState,

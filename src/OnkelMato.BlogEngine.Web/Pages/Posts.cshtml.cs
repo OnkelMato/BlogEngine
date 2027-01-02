@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
 using OnkelMato.BlogEngine.Core.Configuration;
+using OnkelMato.BlogEngine.Core.Model;
 using OnkelMato.BlogEngine.Core.Repository;
 using OnkelMato.BlogEngine.Core.Service;
 
@@ -50,8 +51,7 @@ public class PostsModel(
             return RedirectToPage(nameof(Index));
         }
 
-        // check if post is published. Only show unpublished posts when administration is allowed
-        if (dbPost.ShowState == Core.Model.ShowState.None && !AllowBlogAdministration)
+        if (!dbPost.ShowState.CanReadOnWebsite(AllowBlogAdministration))
             return NotFound($"Post {Id} is in draft mode.");
 
         Post = new PostModel()

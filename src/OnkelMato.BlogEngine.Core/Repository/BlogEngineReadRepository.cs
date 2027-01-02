@@ -17,6 +17,11 @@ namespace OnkelMato.BlogEngine.Core.Repository;
 /// access should be managed externally if required.</remarks>
 public class BlogEngineReadRepository
 {
+    private static readonly ShowStateDb[] BlogFeedStates = Enum.GetValues<ShowState>()
+        .Where(state => state.AppearsInBlogFeed())
+        .Select(state => state.FromModel())
+        .ToArray();
+
     private readonly BlogEngineContext _context;
     private readonly IBlogIdProvider _blogId;
     private readonly Lazy<BlogDb?> _lazyBlog;
@@ -90,8 +95,7 @@ public class BlogEngineReadRepository
     {
         var blog = _lazyBlog.Value ?? throw new InvalidOperationException($"Configured blog {_blogId.Id} cannot be found");
 
-        var posts = _context.Posts.Where(post => post.Blog == blog &&
-            (post.ShowState == ShowStateDb.Blog || post.ShowState == ShowStateDb.BlogAndMenu || post.ShowState == ShowStateDb.BlogAndFooter));
+        var posts = _context.Posts.Where(post => post.Blog == blog && BlogFeedStates.Contains(post.ShowState));
 
         return tag == null ? posts : posts.Where(post => post.PostTags.Any(postTag => postTag.Title == tag));
     }

@@ -72,7 +72,7 @@ public sealed class BlogEngineMcpTools
         var settings = blogOptions.CurrentValue;
         var repository = ReadRepository(repositories, blogId, settings);
         var post = await repository.PostAsync(postId) ?? throw new McpException($"Post {postId} was not found.");
-        if (!IsPublic(post) && !settings.AllowAdministration)
+        if (!post.ShowState.AppearsInBlogFeed() && !settings.AllowAdministration)
             throw new McpException($"Post {postId} was not found.");
         return ToPost(post);
     }
@@ -94,7 +94,7 @@ public sealed class BlogEngineMcpTools
         IOptionsMonitor<BlogConfiguration> blogOptions)
     {
         var posts = await ReadRepository(repositories, blogId, blogOptions.CurrentValue).GetAllPosts();
-        return posts.Where(IsPublic).SelectMany(x => x.PostTags)
+        return posts.Where(post => post.ShowState.AppearsInBlogFeed()).SelectMany(x => x.PostTags)
             .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
@@ -329,8 +329,6 @@ public sealed class BlogEngineMcpTools
         if (!settings.AllowAdministration) throw new McpException("Administration is disabled.");
         return repositories.Edit(blogId);
     }
-
-    private static bool IsPublic(Post post) => post.ShowState is ShowState.Blog or ShowState.BlogAndMenu or ShowState.BlogAndFooter;
 
     private static PostSummary ToPost(Post post) => new(
         post.UniqueId, post.Title, post.MdPreview, post.MdContent, post.ShowState, post.CreatedAt,

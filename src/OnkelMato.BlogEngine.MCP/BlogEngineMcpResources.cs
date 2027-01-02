@@ -68,7 +68,7 @@ public sealed class BlogEngineMcpResources
         EnsureBlog(repositories, blogId, settings);
         var post = await repositories.Read(blogId).PostAsync(postId)
                    ?? throw new McpException($"Post {postId} was not found in blog {blogId}.");
-        if (!IsPublic(post) && !settings.AllowAdministration)
+        if (!post.ShowState.AppearsInBlogFeed() && !settings.AllowAdministration)
             throw new McpException($"Post {postId} was not found in blog {blogId}.");
 
         var summary = new PostSummary(post.UniqueId, post.Title, post.MdPreview, post.MdContent, post.ShowState,
@@ -102,8 +102,6 @@ public sealed class BlogEngineMcpResources
         if (blogId == Guid.Empty || repositories.Read(blogId).Blog() == null)
             throw new McpException($"Blog {blogId} was not found.");
     }
-
-    private static bool IsPublic(Post post) => post.ShowState is ShowState.Blog or ShowState.BlogAndMenu or ShowState.BlogAndFooter;
 
     private static TextResourceContents Text(string uri, string text) => new()
     {
