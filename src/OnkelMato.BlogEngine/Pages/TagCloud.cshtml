@@ -1,0 +1,31 @@
+@page
+@model OnkelMato.BlogEngine.Pages.TagCloudModel
+@using OnkelMato.BlogEngine.Core.Service
+@inject ISeoProvider SeoProvider
+@{
+    Layout = "_Layout";
+    SeoProvider.SetSiteInfo(Html, "Tag Cloud", "Browse blog posts by tag.");
+}
+
+<h1 id="tag-cloud-title" class="text-center">Tag Cloud</h1>
+
+@if (Model.Tags.Count == 0)
+{
+    <p class="text-center">No tags yet.</p>
+}
+else
+{
+    <nav aria-labelledby="tag-cloud-title">
+        <ul class="tag-cloud" role="list">
+            @foreach (var tag in Model.Tags)
+            {
+                var postCount = tag.PostCount == 1 ? "1 post" : $"{tag.PostCount} posts";
+                var weightStyle = FormattableString.Invariant($"--tag-weight: {Model.GetTagWeight(tag.PostCount):0.####}");
+                <li>
+                    <a asp-page="/Index" asp-route-tag="@tag.Title" style="@weightStyle"
+                       title="@postCount" aria-label="@tag.Title, @postCount">@tag.Title</a>
+                </li>
+            }
+        </ul>
+    </nav>
+}

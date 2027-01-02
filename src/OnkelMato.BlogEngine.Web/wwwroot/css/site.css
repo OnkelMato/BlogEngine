@@ -12,22 +12,9 @@ html {
     box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
 }
 
-html {
-    position: relative;
-    min-height: 100%;
-}
-
-body {
-    margin-bottom: 60px;
-}
-
 h6 {
     font-size: 10px;
     text-align: right;
-}
-
-footer {
-    align-content: center
 }
 
 .card-header {
@@ -42,7 +29,6 @@ footer {
 }
 
 .footer {
-    min-width: 100%;
     min-height: 45px;
 }
 
@@ -53,6 +39,8 @@ footer {
 
 .post-detail img {
     width: 300px;
+    max-width: 100%;
+    height: auto;
 }
 
 .part {
@@ -69,6 +57,67 @@ footer {
 .post-preview {
     font-style: italic;
 }
+
+.tag-cloud {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: .35rem .7rem;
+    max-width: 46rem;
+    margin: 1.5rem auto;
+    padding: 0;
+    list-style: none;
+}
+
+.tag-cloud li {
+    max-width: 100%;
+}
+
+.tag-cloud li:nth-child(4n + 2) { --tag-color: #78407c; }
+.tag-cloud li:nth-child(4n + 3) { --tag-color: #257053; }
+.tag-cloud li:nth-child(4n + 4) { --tag-color: #9c3e30; }
+
+.tag-cloud a {
+    position: relative;
+    display: block;
+    padding: .2rem .45rem;
+    border-radius: .25rem;
+    color: var(--tag-color, #24558a);
+    font-size: calc(1rem + 1.75rem * var(--tag-weight, 0));
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+    text-align: center;
+    text-decoration: none;
+}
+
+.tag-cloud a::before {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: currentColor;
+    opacity: .14;
+    content: "";
+    pointer-events: none;
+    transform: scaleX(0);
+}
+
+.tag-cloud a:hover::before,
+.tag-cloud a:focus-visible::before {
+    transform: scaleX(1);
+}
+
+.tag-cloud a:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .tag-cloud a::before {
+        transition: transform .18s ease-out;
+    }
+}
+
 .markdown-editor {
     margin-bottom: 1rem;
 }
