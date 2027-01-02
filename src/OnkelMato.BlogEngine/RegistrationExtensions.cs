@@ -119,64 +119,22 @@ public static class RegistrationExtensions
         return app;
     }
 
-    /// <summary>
-    /// 
-    /// </summary>
-    /// <remarks>It is important that with the default settings, no fallback is used.</remarks>
-    /// <param name="app"></param>
-    /// <returns></returns>
-    /// <exception cref="ArgumentException"></exception>
-    /// <exception cref="InvalidOperationException"></exception>
     public static WebApplication EnsureBlog(this WebApplication app)
     {
-        using var s = app.Services.GetRequiredService<IServiceScopeFactory>().CreateScope();
-        var db = s.ServiceProvider.GetRequiredService<BlogEngineContext>();
-        var mgmtContext = s.ServiceProvider.GetService<BlogEngineMgmtRepository>()!;
-        var settings = s.ServiceProvider.GetService<IOptionsMonitor<BlogConfiguration>>() ??
-                       throw new ArgumentException("Cannot get settings for posts");
-        var blogId = s.ServiceProvider.GetService<IBlogIdProvider>() ??
-                     throw new ArgumentException("Cannot get blog id provider");
-        blogId = new StaticFallbackBlogIdProviderDecorator(blogId, settings.CurrentValue.BlogUniqueId ?? Guid.Empty);
-
         app.UseSession();
+        app.OverwriteEmptyBlogIdInSettings();
 
-        // todo logging with selected strategy
+        using var scope = app.Services.CreateScope();
+        var repository = scope.ServiceProvider.GetRequiredService<BlogEngineMgmtRepository>();
+        var settings = scope.ServiceProvider.GetRequiredService<IOptionsMonitor<BlogConfiguration>>().CurrentValue;
+        var blogId = settings.BlogUniqueId!.Value;
 
-        // rewrite blog unique id in case it is configured. This requires another IBlogIdProvider implementation
-        app.OverwriteEmptyBlogIdInSettings(); // blogid rewrite needs to be before
-        if (settings.CurrentValue.EnableBlogSelection)
+        if (settings.EnableBlogSelection)
             app.UseBlogSelector();
 
-        // this is the perfect way and blog is configured correctly
-        if (blogId.Id != Guid.Empty && db.Blogs.Any(x => x.UniqueId == blogId.Id))
-            return app;
+        if (!repository.HasBlog(blogId))
+            repository.CreateBlog(blogId).GetAwaiter().GetResult();
 
-        // in case no id is set and there is no blog, we will create one
-        if (blogId.Id == Guid.Empty && !db.Blogs.Any())
-        {
-            // create blog with new random guid
-            _ = mgmtContext.CreateBlog(Guid.NewGuid()).Result;
-            // let's continue with the next if-statement to load the blog :)
-        }
-
-        // Blog id is not set but in case there is only one DB, this should be used
-        if (blogId.Id == Guid.Empty && db.Blogs.Count() > 1)
-        {
-            // use blog if not set
-            var blog = db.Blogs.First();
-
-            // add id to session. 
-            settings.CurrentValue.BlogUniqueId = blog.UniqueId;
-            return app;
-        }
-
-        // A blog id is set (or was set by code), and cannot be found it should be created
-        if (blogId.Id != Guid.Empty)
-        {
-            _ = mgmtContext.CreateBlog(blogId.Id).Result;
-            return app;
-        }
-
-        throw new InvalidOperationException("BlogUniqueId is not set in configuration and no blog exists. Please create a blog or set BlogUniqueId in configuration.");
+        return app;
     }
 }
